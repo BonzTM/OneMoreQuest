@@ -155,10 +155,11 @@ local function findAvailableQuest(questId)
         return nil
     end
     local options = { shouldShowLowLevel = true }
-    for _, quests in ipairs({
-        ns.Availability.getQuests(zoneId, options),
-        ns.Availability.getBlockedQuests(zoneId, options),
-    }) do
+    -- (each list alone: as the last of a table's values, a function's count of hidden quests came in as a list too)
+    -- (each list alone: as the last of a table's values, getBlockedQuests' count of hidden quests came in as a list)
+    local available = ns.Availability.getQuests(zoneId, options)
+    local blocked = ns.Availability.getBlockedQuests(zoneId, options)
+    for _, quests in ipairs({ available, blocked }) do
         for _, quest in ipairs(quests) do
             if quest.questId == questId then
                 return quest, zoneId

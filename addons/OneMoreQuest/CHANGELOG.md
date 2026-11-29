@@ -2,6 +2,12 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.17.1
+
+**Fixed**
+
+- Clicking a quest in the quest diagram that is neither yours to pick up nor waiting on another (a later step in another zone, such as Fool's Stout in Zanzil's chain) no longer gives a Lua error: its page shows.
+
 ## 0.17.0
 
 **New**

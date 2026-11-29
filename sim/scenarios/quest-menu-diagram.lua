@@ -56,6 +56,21 @@ if row then
     expectDiagramOn(844, "quest list")
 end
 
+-- Every quest of a chain clicked in the diagram shows its page: those in the log, to pick up, not yet, and those
+-- listed nowhere (a later step, in another zone)
+-- (Zanzil's Mixture and a Fool's Stout: its Fool's Stout, listed on neither list, once broke the page)
+for _, chainQuestId in ipairs({ 844, 1119 }) do
+    Diagram.show(chainQuestId, true)
+    wait(0.3)
+    local window = Diagram.getWindow()
+    for _, box in ipairs(Diagram.compose(chainQuestId)) do
+        window.selectedQuestId = box.questId
+        local isFine, problem = pcall(Diagram.fill)
+        expect(isFine, "the page of " .. tostring(box.questId) .. " draws: " .. tostring(problem))
+    end
+    window:Hide()
+end
+
 -- Spoilers that keep the chains back: no diagram in the menu
 local preset = addon.Spoilers.getPreset()
 addon.Spoilers.setChoice("chains", "count")
