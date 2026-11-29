@@ -115,6 +115,7 @@ ns.Locale.add("cs", {
     ["The quest database: where quests start, what they ask, where their mobs and items are."] = "Databáze questů: kde questy začínají, co chtějí a kde jsou jejich moby a itemy.",
     ["The map stays where you moved it when OneMoreQuest's window opens beside it."] = "Mapa zůstane tam, kam jsi ji posunul, i když se vedle ní otevře okno OneMoreQuest.",
     ["Waypoints to quests go to TomTom's arrow."] = "Waypointy ke questům jdou do šipky TomTomu.",
+    ["Groups mixing OneMoreQuest and Questie players see one another's quest counts, in Questie's own messages."] = "Skupiny, kde hrají hráči s OneMoreQuest i s Questie, vidí navzájem své počty u questů, ve zprávách samotného Questie.",
     ["On its one map, quest marks show on every zone in view. The map stays where you moved it when OneMoreQuest's window opens beside it, and its dungeon entrances carry OneMoreQuest's dungeon marks. Its own quest givers and turn-ins would double OneMoreQuest's: OneMoreQuest asks once whether to turn them off."] = "Na jeho spojené mapě se značky questů ukazují ve všech zónách v záběru. Mapa zůstane tam, kam jsi ji posunul, i když se vedle ní otevře okno OneMoreQuest, a na jeho vchodech do dungeonů jsou značky dungeonů OneMoreQuest. Jeho vlastní questgiveři a odevzdávání by zdvojili ty od OneMoreQuest: OneMoreQuest se jednou zeptá, jestli je vypnout.",
     ["Its quest givers are on."] = "Jeho questgiveři jsou zapnutí.",
     ["Its quest givers are off."] = "Jeho questgiveři jsou vypnutí.",

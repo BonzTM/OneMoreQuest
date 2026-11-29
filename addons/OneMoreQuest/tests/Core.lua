@@ -61,6 +61,7 @@ test("every module registers the moments it takes part in, in the TOC's order", 
         table.concat(moments, " "),
         table.concat({
             "Locale(invalidate)",
+            "PublicAPI(create,refresh)",
             "QuestText(create)",
             "Crafting(BANKFRAME_OPENED,PLAYERBANKSLOTS_CHANGED,TRADE_SKILL_LIST_UPDATE,TRADE_SKILL_SHOW,TRADE_SKILL_UPDATE,prune)",
             "LearnedDungeons(create)",
@@ -82,10 +83,14 @@ test("every module registers the moments it takes part in, in the TOC's order", 
             "Party(changes:GROUP_ROSTER_UPDATE)",
             "Announce(changes:QUEST_LOG_UPDATE)",
             "AutoQuest(GOSSIP_SHOW,QUEST_COMPLETE,QUEST_DETAIL,QUEST_GREETING,QUEST_PROGRESS)",
-            "Nameplates(NAME_PLATE_UNIT_ADDED,NAME_PLATE_UNIT_REMOVED,RAID_TARGET_UPDATE,UNIT_CLASSIFICATION_CHANGED,refresh)",
+            "NameplateAnchors(create)",
+            "Nameplates(NAME_PLATE_UNIT_ADDED,NAME_PLATE_UNIT_REMOVED,PLAYER_REGEN_DISABLED,PLAYER_REGEN_ENABLED,"
+                .. "PLAYER_TARGET_CHANGED,RAID_TARGET_UPDATE,UNIT_CLASSIFICATION_CHANGED,UPDATE_MOUSEOVER_UNIT,refresh)",
             "Widgets(create)",
             "QuestTooltip(MODIFIER_STATE_CHANGED)",
             "BlizzardTracker(afterCombat,create)",
+            "TrackerButtons(afterCombat)",
+            "TrackerSections(create)",
             "Tracker(PLAYER_ENTERING_WORLD,afterCombat,create,refresh,tick)",
             "Log(UPDATE_BINDINGS,afterCombat,create,refresh)",
             "MapDock(create,prune,tick)",
@@ -646,4 +651,35 @@ test("a repeatable quest handed in is offered again; another counts as done at o
     expectEqual(ns.QuestState.isTurnedIn(515), false, "a repeatable one is not done for the session")
     ns.QuestState.noteTurnedIn(201)
     expectEqual(ns.QuestState.isTurnedIn(201), true, "another is done before the game's mark comes")
+end)
+
+test("characters sharing a first name keep records of their own (WoW: Forever's surnames, issue #5)", function()
+    local ns = createAddon() -- (the fake game's own UnitName is set as it installs: replaced after)
+    local savedUnitName, savedRealm = UnitName, GetRealmName
+    local surname = "Zatuchlý"
+    UnitName = function(unit)
+        if unit == "player" then
+            return "Vidler", surname -- (Forever answers the surname second)
+        end
+        return nil
+    end
+    GetRealmName = function()
+        return "93"
+    end
+    -- Kept before surnames counted: under the first name alone
+    ns.settings.killCounts = { ["Vidler-93"] = { [301] = { {} } } }
+    local records = ns.getCharacterRecords("killCounts")
+    expectEqual(records[301] ~= nil, true, "the first of that name to log in takes what was kept")
+    expectEqual(ns.settings.killCounts["Vidler-Zatuchlý-93"], records, "now under the full name")
+    expectEqual(ns.settings.killCounts["Vidler-93"], nil, "and no longer under the first name")
+    -- Another character of the same first name: records of its own
+    local saved = ns.settings.killCounts
+    surname = "Novák"
+    local other = ns -- (the same session, another character: as after logging in with it)
+    other.settings.killCounts = saved
+    local otherRecords = other.getCharacterRecords("killCounts")
+    expectEqual(otherRecords[301], nil, "another Vidler starts afresh")
+    otherRecords[999] = { {} }
+    expectEqual(saved["Vidler-Zatuchlý-93"][999], nil, "and what it counts is its own")
+    UnitName, GetRealmName = savedUnitName, savedRealm
 end)

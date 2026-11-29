@@ -105,7 +105,6 @@ ns.Locale.add("cs", {
     ["Rewards"] = "Odměny",
     ["Experience"] = "XP",
     ["Money"] = "Goldy",
-    ["or one of"] = "nebo jednu z",
     ["Choose one"] = "Vyber jednu",
     ["Asking the game for this quest's rewards..."] = "Ptám se hry na odměny questu...",
     ["QUEST ITEM"] = "QUEST ITEM",

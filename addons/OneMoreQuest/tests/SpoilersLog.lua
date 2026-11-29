@@ -168,6 +168,61 @@ test("rewards: this quest only drops the chain's prize and the experience; hidde
     ns.QuestState.getRewards = getRewards
 end)
 
+test("rewards to choose from: headed Choose one after the experience, each rimmed in its quality's colour", function()
+    local ns, state = createAddon()
+    setQuest(state, 101, false)
+    local draw = openWindow(ns)
+    local getRewards = ns.QuestState.getRewards
+    local qualityColors, cItem = ITEM_QUALITY_COLORS, C_Item
+    ITEM_QUALITY_COLORS =
+        { [1] = { r = 1, g = 1, b = 1 }, [2] = { r = 0.1, g = 1, b = 0 }, [3] = { r = 0, g = 0.4, b = 1 } }
+    C_Item = {
+        GetItemInfo = function(itemId)
+            return "Item " .. itemId, nil, itemId == 9003 and 3 or nil -- (the game knows this one's quality)
+        end,
+    }
+    ns.QuestState.getRewards = function()
+        return {
+            experience = 3150,
+            money = 0,
+            items = {},
+            choices = {
+                { name = "Green", texture = 1, itemId = 9001, quality = 2 },
+                { name = "White", texture = 2, itemId = 9002, quality = 1 },
+                { name = "Blue", texture = 3, itemId = 9003 }, -- (no quality from the reward: the item's own)
+            },
+        }
+    end
+    -- The block's pieces, once drawn, record what the next drawing does with them
+    draw(101)
+    local block = ns.LogState.rewardsBlock
+    local labels = {}
+    for _, text in ipairs(block.texts) do
+        text.SetText = function(_, value)
+            labels[#labels + 1] = value
+        end
+    end
+    local borders = {}
+    for index, button in ipairs(block.icons) do
+        borders[index] = {}
+        button.border.SetShown = function(_, isShown)
+            borders[index].isShown = isShown
+        end
+        button.border.SetVertexColor = function(_, r, g, b)
+            borders[index].color = { r, g, b }
+        end
+    end
+    draw(101)
+    -- (the strip may be drawn more than once a refresh: its first drawing's two texts)
+    expectEqual(labels[2], "Choose one", "the experience's amount, then Choose one (never 'or one of')")
+    expectEqual(borders[1].isShown, false, "the experience's icon has no rim")
+    expectEqual(borders[2].isShown and borders[2].color[2], 1, "an Uncommon item: the green rim")
+    expectEqual(borders[3].isShown, false, "a common item: none, as the game rims none")
+    expectEqual(borders[4].isShown and borders[4].color[3], 1, "the item's own quality where the reward has none")
+    ns.QuestState.getRewards = getRewards
+    ITEM_QUALITY_COLORS, C_Item = qualityColors, cItem
+end)
+
 test("Need a hint? is on the page while a hint can help, and its ladder gives one step at a time", function()
     local ns, state = createAddon()
     setQuest(state, 201, false, { killObjective(2, 12) })

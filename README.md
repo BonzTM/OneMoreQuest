@@ -25,8 +25,9 @@ addons/OneMoreQuest/       the addon (Lua 5.1), as it goes into the game's Inter
   Log/                     the quest window beside the map, and the quest diagram
   Map/                     the world map and minimap: docking, pins, hover; Map/Marks/ draws the areas and marks
   Gamepad/                 the controller support
-  Compatibility/           getting along with other addons, one file each
-  Locales/, Translators/   Czech, and the translation addons quest texts come from
+  Integrations/            every other addon OneMoreQuest works with, one file each (Core/Integrations.lua; other
+                           addons register through the public API, Core/PublicAPI.lua)
+  Locales/                 Czech
   Media/                   pictures and fonts
   tests/                   unit tests in a fake game (not shipped)
 sim/                       the simulator's scenarios, plugins and helpers (AddonSim); sim/scenarios/media/ the
@@ -37,7 +38,9 @@ tools/
   site/                    the product page's build (bun run site) and its screenshots (bun run media)
   data/                    generators of the addon's data tables
   design/                  design boards and the design system's sources (not shipped)
-docs/                      history kept for the record
+  examples/                an addon using the public API, to copy from (docs/API.md; loaded by a scenario)
+docs/                      API.md, the public API for other addons' authors; API-agents.md, the same as a contract for
+                           AI agents (llms.txt points to both); history kept for the record
 .github/workflows/         checks on every pull request; the release on every merge to main
 ```
 

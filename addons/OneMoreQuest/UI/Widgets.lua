@@ -772,6 +772,80 @@ function Widgets.setMenuFonts(root)
     end
 end
 
+-- The pictures before the entries of the addon's menus, so an action is found at a glance: the game's own art (an
+-- atlas), or this addon's marks where the game has none (the tracker's chain for the quest diagram)
+local MENU_MEDIA = "Interface\\AddOns\\" .. addonName .. "\\Media\\"
+local MENU_ICONS = {
+    focus = { atlas = "navigation-tracked-icon" },
+    hint = { atlas = "questlog-waypoint-finaldestination-questionmark" },
+    waypoint = { atlas = "waypoint-mappin-chaticon" },
+    questLog = { atlas = "campaign-questlog-lorebook" },
+    diagram = { file = MENU_MEDIA .. "Chain" },
+    wowhead = { atlas = "uitools-icon-external-window", scale = 0.85 },
+    chat = { atlas = "common-icon-chatlink" },
+    party = { atlas = "socialqueuing-icon-group" },
+    voice = { atlas = "chatframe-button-icon-speaker-on" },
+    track = { file = MENU_MEDIA .. "Plus", scale = 0.75 },
+    untrack = { file = MENU_MEDIA .. "Minus", scale = 0.75 },
+    abandon = { atlas = "common-icon-redx", scale = 0.85 },
+    hide = { atlas = "transmog-icon-hidden" },
+    map = { file = MENU_MEDIA .. "GlyphMap" },
+    openAll = { file = MENU_MEDIA .. "ChevronDown", scale = 0.75 },
+    shutAll = { file = MENU_MEDIA .. "ChevronRight", scale = 0.75 },
+}
+Widgets.MENU_ICONS = MENU_ICONS
+local MENU_ICON_SIZE = 16 -- the box each picture is fitted in, at the left of its entry
+local MENU_ICON_GAP = 5 -- between the box and the words
+
+---Sets a menu entry's picture: an atlas fitted into the box whatever its proportions, or a picture file.
+local function dressMenuIcon(texture, icon)
+    local width, height = MENU_ICON_SIZE, MENU_ICON_SIZE
+    if icon.atlas then
+        texture:SetAtlas(icon.atlas)
+        local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(icon.atlas)
+        if info and (info.width or 0) > 0 and (info.height or 0) > 0 then
+            local fit = MENU_ICON_SIZE / math.max(info.width, info.height)
+            width, height = info.width * fit, info.height * fit
+        end
+    else
+        texture:SetTexture(icon.file)
+        texture:SetTexCoord(0, 1, 0, 1) -- (the menu's textures are pooled: an atlas before may have cut it)
+    end
+    local scale = icon.scale or 1
+    texture:SetSize(width * scale, height * scale)
+end
+
+---Puts a picture before a menu entry's words (the game's menu, MenuUtil): the words move right to make room, and the
+---picture greys with the entry when it cannot be chosen. Every entry of a menu gets one, so the words stay in line.
+---A menu without initializers (the gamepad's own) keeps its entries as they are.
+---@param description table? The entry, as root:CreateButton returned it
+---@param icon string|table A key of MENU_ICONS ("focus", "waypoint"...), or { file = path or file id }
+---@return table? description The same entry
+function Widgets.setMenuIcon(description, icon)
+    icon = type(icon) == "table" and icon or MENU_ICONS[icon]
+    if not (icon and type(description) == "table" and description.AddInitializer) then
+        return description
+    end
+    description:AddInitializer(function(button, entry)
+        local text = button.fontString
+        if not (text and button.AttachTexture) then
+            return
+        end
+        -- (the menu's textures are pooled across its entries: one was a line's, stretched from side to side)
+        local texture = button:AttachTexture()
+        texture:ClearAllPoints()
+        dressMenuIcon(texture, icon)
+        texture:SetVertexColor(1, 1, 1)
+        texture:SetPoint("CENTER", button, "LEFT", MENU_ICON_SIZE / 2, 0)
+        local isEnabled = not (entry and entry.IsEnabled) or entry:IsEnabled()
+        texture:SetDesaturated(not isEnabled)
+        texture:SetAlpha(isEnabled and 1 or 0.5)
+        text:ClearAllPoints()
+        text:SetPoint("LEFT", button, "LEFT", MENU_ICON_SIZE + MENU_ICON_GAP, 0)
+    end)
+    return description
+end
+
 ---@return table fontObject A font object of the game's by name; in Czech, a copy of it in a font with every
 ---Czech letter when the game's own lacks them
 function Widgets.getFont(name)

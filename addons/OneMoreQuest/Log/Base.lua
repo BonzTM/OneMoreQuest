@@ -261,6 +261,7 @@ end
 ---A zone's "Track all" and "Untrack all" in a right-click menu, as the game's tracker has them on its zone
 ---headings: each only when it would change something.
 ---@param questIds number[] The zone's quests in the log
+---@return boolean isAdded Something was added (a zone with all of it tracked and none to track adds nothing)
 function Log.addTrackMenuItems(root, questIds)
     local watchedCount = ns.QuestState.countWatched(questIds or {})
     local function refresh()
@@ -268,21 +269,74 @@ function Log.addTrackMenuItems(root, questIds)
         ns.Tracker.queueRefresh()
     end
     if watchedCount < #(questIds or {}) then
-        root:CreateButton(ns.L("Track all"), function()
-            ns.QuestState.watchAll(questIds)
-            refresh()
-        end)
+        ns.Widgets.setMenuIcon(
+            root:CreateButton(ns.L("Track all"), function()
+                ns.QuestState.watchAll(questIds)
+                refresh()
+            end),
+            "track"
+        )
     end
     if watchedCount > 0 then
-        root:CreateButton(ns.L("Untrack all"), function()
-            ns.QuestState.unwatchAll(questIds)
-            refresh()
-        end)
+        ns.Widgets.setMenuIcon(
+            root:CreateButton(ns.L("Untrack all"), function()
+                ns.QuestState.unwatchAll(questIds)
+                refresh()
+            end),
+            "untrack"
+        )
     end
+    return #(questIds or {}) > 0
 end
 
----Right-click on a quest in the list: the game's menu of what can be done with it. A quest in the log can be
----focused, tracked, shared to chat and with the party, or abandoned; one to pick up can be shared to chat.
+---A quest menu's sharing (the quest list's, the tracker's): to chat; with the party, greyed while it cannot be
+---shared (not in a group, or a quest the game will not share); and a translation addon's narration, when it has one.
+---@param isInLog boolean The player has the quest: only then can it be shared with the party
+function Log.addShareMenuItems(root, questId, isInLog)
+    ns.Widgets.setMenuIcon(
+        root:CreateButton(ns.L("Share to chat"), function()
+            ns.QuestState.linkInChat(questId)
+        end),
+        "chat"
+    )
+    if isInLog then
+        local share = root:CreateButton(ns.L("Share with the party"), function()
+            Log.shareQuest(questId)
+        end)
+        ns.Widgets.setMenuIcon(share, "party")
+        local canShare = C_QuestLog.IsPushableQuest
+            and C_QuestLog.IsPushableQuest(questId)
+            and IsInGroup
+            and IsInGroup()
+        if not canShare and share.SetEnabled then
+            share:SetEnabled(false)
+        end
+    end
+    ns.QuestText.addVoiceMenuItems(root, questId)
+end
+
+---A quest menu's first group in the quest list: the focus and the tracker, for a quest in the log.
+function Log.addFocusMenuItems(root, questId)
+    local isFocused = questId == ns.Focus.get()
+    ns.Widgets.setMenuIcon(
+        root:CreateButton(ns.L(isFocused and "Unfocus" or "Focus"), function()
+            focusQuest(questId)
+        end),
+        "focus"
+    )
+    local isWatched = ns.QuestState.isWatched(questId)
+    ns.Widgets.setMenuIcon(
+        root:CreateButton(ns.L(isWatched and "Untrack" or "Track"), function()
+            toggleTracked(questId)
+        end),
+        isWatched and "untrack" or "track"
+    )
+    root:CreateDivider()
+end
+
+---Right-click on a quest in the list: the game's menu of what can be done with it, in groups split by lines. A quest
+---in the log can be focused, tracked, looked up, shared to chat and with the party, or abandoned; one to pick up can
+---be looked up, shared to chat, or hidden.
 function Log.openQuestMenu(questId, isInLog)
     if not MenuUtil or not questId then
         return
@@ -293,41 +347,28 @@ function Log.openQuestMenu(questId, isInLog)
         ns.Widgets.setMenuFonts(root) -- Czech letters in the game's menu
         root:CreateTitle(ns.QuestText.getQuestName(questId) or ("Quest " .. questId))
         if isInLog then
-            local isFocused = questId == ns.Focus.get()
-            root:CreateButton(ns.L(isFocused and "Unfocus" or "Focus"), function()
-                focusQuest(questId)
-            end)
-            root:CreateButton(ns.L(ns.QuestState.isWatched(questId) and "Untrack" or "Track"), function()
-                toggleTracked(questId)
-            end)
+            Log.addFocusMenuItems(root, questId)
         end
         ns.LogDiagram.addMenuItem(root, questId)
-        root:CreateButton(ns.L("Share to chat"), function()
-            ns.QuestState.linkInChat(questId)
-        end)
         ns.WowheadLink.addMenuItem(root, questId)
-        ns.QuestText.addVoiceMenuItems(root, questId) -- a translation addon's narration, when the quest has one
+        root:CreateDivider()
+        Log.addShareMenuItems(root, questId, isInLog)
+        root:CreateDivider()
         if isInLog then
-            local share = root:CreateButton(ns.L("Share with the party"), function()
-                Log.shareQuest(questId)
-            end)
-            local canShare = C_QuestLog.IsPushableQuest
-                and C_QuestLog.IsPushableQuest(questId)
-                and IsInGroup
-                and IsInGroup()
-            if not canShare and share.SetEnabled then
-                share:SetEnabled(false)
-            end
-            root:CreateDivider()
-            root:CreateButton("|cffff5040" .. ns.L("Abandon") .. "|r", function()
-                Log.abandonQuest(questId)
-            end)
+            ns.Widgets.setMenuIcon(
+                root:CreateButton("|cffff5040" .. ns.L("Abandon") .. "|r", function()
+                    Log.abandonQuest(questId)
+                end),
+                "abandon"
+            )
         else
             -- One to pick up the player does not want offered (or the realm does not have): hidden till brought back
-            root:CreateDivider()
-            root:CreateButton(ns.L("Hide this quest"), function()
-                ns.QuestHiding.hide(questId)
-            end)
+            ns.Widgets.setMenuIcon(
+                root:CreateButton(ns.L("Hide this quest"), function()
+                    ns.QuestHiding.hide(questId)
+                end),
+                "hide"
+            )
         end
     end)
 end
@@ -398,6 +439,17 @@ Style.BAR_HEIGHT = BAR_HEIGHT
 Style.CHAIN_ICON = CHAIN_ICON
 Style.UNLOCK_ICON = MEDIA .. "Unlock" -- a quest that opens others, where the chain's mark would stand
 Style.COLORS = COLORS
+-- Where an integration stands, by meaning (the settings' Integrations page): in play green, held back grey, failing red
+Style.INTEGRATION_STATE_COLORS = {
+    active = COLORS.green,
+    waiting = COLORS.grey,
+    absent = COLORS.grey,
+    off = COLORS.grey,
+    stopped = { 1, 0.35, 0.29 },
+}
+-- Its small tags: what it gives (a chip), who made it (a badge)
+Style.INTEGRATION_CHIP = { rim = { 0.42, 0.32, 0.16 }, ground = { 0.16, 0.13, 0.09 }, text = { 0.9, 0.84, 0.69 } }
+Style.INTEGRATION_BADGE = { rim = { 0.33, 0.33, 0.33 }, ground = { 0.1, 0.09, 0.08 }, text = { 0.73, 0.73, 0.73 } }
 Style.DOT = DOT
 Style.DUNGEON_NAME = DUNGEON_NAME
 Style.FILTERS = FILTERS

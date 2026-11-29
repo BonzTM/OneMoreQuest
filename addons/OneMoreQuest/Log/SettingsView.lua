@@ -93,13 +93,16 @@ local function addRule(y, left)
 end
 
 ---A setting's label, and a short note under it.
+---@param option table The setting: its label, its note
 ---@param rightSpace number? Room kept free at the right, for a button
 ---@param isDisabled boolean? Greyed out: what it needs is off
 ---@return number y Below the note
-local function addSettingText(y, left, label, note, rightSpace, isDisabled)
+local function addSettingText(y, left, option, rightSpace, isDisabled)
     local width = State.detail.width - PADDING - left - (rightSpace or 0)
+    local translate = ns.L
+    local label, note = option.label, option.note
     local height = State.detail:addText(
-        ns.L(label),
+        translate(label),
         left,
         y,
         { font = "GameFontHighlight", color = isDisabled and DISABLED or LABEL, width = width }
@@ -107,7 +110,7 @@ local function addSettingText(y, left, label, note, rightSpace, isDisabled)
     y = y + height + 2
     if note then
         local noteHeight = State.detail:addText(
-            ns.L(note),
+            translate(note),
             left,
             y,
             { font = "GameFontHighlightSmall", color = isDisabled and DISABLED or NOTE, width = width }
@@ -136,7 +139,7 @@ local function addSettingCheck(y, option)
             1
         )
     end
-    y = addSettingText(y, LABEL_LEFT + indent, option.label, option.note, nil, not isAvailable)
+    y = addSettingText(y, LABEL_LEFT + indent, option, nil, not isAvailable)
     if isAvailable then
         State.detail:addButton(
             PADDING - 4 + indent,
@@ -543,7 +546,7 @@ local function addSegmentedChoice(y, option, isTilesOnly)
             widths[index] = (room - SEGMENT_GAP * (#labels - 1)) / #labels
         end
     end
-    y = addSettingText(y, PADDING, option.label, option.note, nil, not isAvailable) + 6
+    y = addSettingText(y, PADDING, option, nil, not isAvailable) + 6
     local value = getOptionValue(option)
     local standIn -- a choice that stands for another switch is the chosen one while that says so
     for _, choice in ipairs(option.choices) do
@@ -609,7 +612,7 @@ local function addSettingChoice(y, option, isTilesOnly)
     -- Its name and note as any setting's, then the choices under them; greyed out, and not to be picked, while what
     -- it needs is off
     local isAvailable = ns.SettingsPage.isAvailable(option)
-    y = addSettingText(y, PADDING, option.label, option.note, nil, not isAvailable) + 6
+    y = addSettingText(y, PADDING, option, nil, not isAvailable) + 6
     local count = #option.choices
     local gap = count >= 8 and 6 or 10 -- (eight colours to a row: closer, each tile and its name the wider)
     local width = math.floor((State.detail.width - 2 * PADDING - gap * (count - 1)) / count)
@@ -718,7 +721,7 @@ function addSettingDropdown(y, option)
     end
     local top = y
     local isAvailable = ns.SettingsPage.isAvailable(option)
-    y = addSettingText(y, PADDING, option.label, option.note, DROPDOWN_SETTING_WIDTH + 12, not isAvailable)
+    y = addSettingText(y, PADDING, option, DROPDOWN_SETTING_WIDTH + 12, not isAvailable)
     local value = getOptionValue(option)
     local chosen
     for _, choice in ipairs(getChoicesOf(option)) do
@@ -819,14 +822,7 @@ local function addSettingStepper(y, option)
         { option = option, step = -option.step },
         isAvailable and value > option.min
     )
-    y = addSettingText(
-        y,
-        LABEL_LEFT + indent,
-        option.label,
-        option.note,
-        2 * STEP_SIZE + valueWidth + 8,
-        not isAvailable
-    )
+    y = addSettingText(y, LABEL_LEFT + indent, option, 2 * STEP_SIZE + valueWidth + 8, not isAvailable)
     y = math.max(y, top + STEP_SIZE)
     addRule(y + 2, PADDING + indent)
     return y + 12
@@ -837,26 +833,38 @@ local RED_LEFT, RED_MIDDLE, RED_RIGHT =
     { atlas = "128-RedButton-Left" }, { atlas = "_128-RedButton-Center" }, { atlas = "128-RedButton-Right" }
 local RED_HEIGHT, RED_END = 24, 14
 
+---The game's red button with its words, gold; a click runs handleClick and draws the page again.
+---@return number width
+local function addRedButton(x, y, text, handleClick)
+    local width = math.max(90, #text * 7 + 28)
+    State.detail:addImage(x, y, RED_END, RED_HEIGHT, RED_LEFT, nil, nil, 2)
+    State.detail:addImage(x + RED_END, y, width - 2 * RED_END, RED_HEIGHT, RED_MIDDLE, nil, nil, 2)
+    State.detail:addImage(x + width - RED_END, y, RED_END, RED_HEIGHT, RED_RIGHT, nil, nil, 2)
+    State.detail:addText(
+        text,
+        x,
+        y + 5,
+        { font = "GameFontNormal", color = COLORS.gold, width = width, justify = "CENTER", isSingleLine = true }
+    )
+    State.detail:addButton(x, y, width, RED_HEIGHT, function()
+        handleClick()
+        Log.refresh()
+    end)
+    return width
+end
+
+---@return number width A red button's width for its words (addRedButton)
+local function measureRedButton(text)
+    return math.max(90, #text * 7 + 28)
+end
+
 ---Something to do rather than switch: its label and note, and the game's red button at the right.
 local function addSettingAction(y, option)
     local top = y
     local text = ns.L(option.buttonText)
-    local buttonWidth = math.max(90, #text * 7 + 28)
-    local x = State.detail.width - PADDING - buttonWidth
-    State.detail:addImage(x, top - 3, RED_END, RED_HEIGHT, RED_LEFT, nil, nil, 2)
-    State.detail:addImage(x + RED_END, top - 3, buttonWidth - 2 * RED_END, RED_HEIGHT, RED_MIDDLE, nil, nil, 2)
-    State.detail:addImage(x + buttonWidth - RED_END, top - 3, RED_END, RED_HEIGHT, RED_RIGHT, nil, nil, 2)
-    State.detail:addText(
-        text,
-        x,
-        top + 2,
-        { font = "GameFontNormal", color = COLORS.gold, width = buttonWidth, justify = "CENTER", isSingleLine = true }
-    )
-    State.detail:addButton(x, top - 3, buttonWidth, RED_HEIGHT, function()
-        option.handleClick()
-        Log.refresh()
-    end)
-    y = addSettingText(y, LABEL_LEFT, option.label, option.note, buttonWidth + 8)
+    local buttonWidth = measureRedButton(text)
+    addRedButton(State.detail.width - PADDING - buttonWidth, top - 3, text, option.handleClick)
+    y = addSettingText(y, LABEL_LEFT, option, buttonWidth + 8)
     y = math.max(y, top + RED_HEIGHT - 2)
     addRule(y + 2)
     return y + 12
@@ -997,13 +1005,81 @@ local function addMapPreview(y)
     return y + height + 12
 end
 
----A creature's nameplate as the game draws one, its name over its red bar, with the quest icon where and how large
----the settings put it (or none, while the icons are off).
+-- The preview's creature, as your target: a kill for one quest, and items it drops for others, one often, one rarely
+-- (the counts and chances of different widths, as a plate's rows mix them)
+local PREVIEW_WANTS = {
+    { kind = "kill", questId = 1, label = "Daggerspine Raider", fulfilled = 2, required = 8 },
+    { kind = "loot", questId = 2, label = "Daggerspine Scale", fulfilled = 3, required = 12, chance = 0.25 },
+    { kind = "loot", questId = 3, label = "Naga Pearl", fulfilled = 0, required = 3, chance = 0.004 },
+}
+local PREVIEW_ROW_HEIGHT = 13
+local previewCells = {} -- (filled again at each drawing)
+
+---One cell of a preview row, at x, right-aligned in its column's width (the name: at the left, as wide as it is).
+---@return number x Where the next cell goes
+local function addPreviewCell(text, x, top, width, color, justify)
+    local lines = ns.NameplateLines.LOOK
+    if width <= 0 then
+        return x
+    end
+    if text ~= "" then
+        State.detail:addText(text, x, top, {
+            font = "GameFontHighlightSmall",
+            color = color,
+            width = width,
+            justify = justify,
+            isSingleLine = true,
+        })
+    end
+    return x + width + lines.cellGap
+end
+
+---The preview's rows, as NameplateLines draws them on your target: from the bar's left edge, the counts and chances
+---in right-aligned columns, each glyph in its quest's colour (or gold).
+---@return number height The rows' height
+local function addNameplateLines(left, top, isBelow)
+    local lines = ns.NameplateLines.LOOK
+    local options = {
+        isDetailed = true,
+        isCountShown = ns.settings.shouldShowNameplateCounts == true,
+        isChanceShown = ns.settings.shouldShowNameplateChances == true,
+        areNamesShown = ns.settings.shouldShowNameplateNames == true,
+        isColored = ns.settings.shouldColorNameplateQuests == true,
+    }
+    local count = math.min(#PREVIEW_WANTS, math.max(1, tonumber(ns.settings.nameplateMaxWants) or 3))
+    for index = 1, count do
+        previewCells[index] = ns.NameplateLines.composeCells(PREVIEW_WANTS[index], options, previewCells[index])
+    end
+    local widths = ns.NameplateLines.measureColumns(previewCells, count)
+    for index = 1, count do
+        local cells = previewCells[index]
+        local rowTop = isBelow and (top + (index - 1) * PREVIEW_ROW_HEIGHT)
+            or (top - (count - index + 1) * PREVIEW_ROW_HEIGHT)
+        -- Its marker in the kind chosen for the spawn markers, in its quest's colour (as on the map)
+        local marker = ns.MapMarks.getSpawnMarker()
+        addMarkerPicture(
+            marker == "none" and "glyph" or marker,
+            left + lines.glyphSize / 2,
+            rowTop + PREVIEW_ROW_HEIGHT / 2 - 1,
+            cells.want.kind,
+            ns.NameplateParts.getWantColor(cells.want, options),
+            lines.markerSize / 10
+        )
+        local x = left + lines.glyphSize + lines.glyphGap
+        x = addPreviewCell(cells.count, x, rowTop, widths.count, lines.textColor, "RIGHT")
+        x = addPreviewCell(cells.chance, x, rowTop, widths.chance, lines.chanceColor, "RIGHT")
+        addPreviewCell(cells.name, x, rowTop, 200, lines.textColor, "LEFT")
+    end
+    return count * PREVIEW_ROW_HEIGHT
+end
+
+---A creature's nameplate as the game draws one, its name over its red bar, with the quests' lines or icons where and
+---how the settings put them (or none, while they are off).
 local function addNameplatePreview(y)
-    local height = 104
+    local height = 120
     local left, width = addPreviewFrame(y, height)
     local barWidth, barHeight = 140, 10
-    local barLeft, barTop = left + (width - barWidth) / 2, y + 62
+    local barLeft, barTop = left + (width - barWidth) / 2, y + 58
     State.detail:addText("Daggerspine Raider", barLeft - 30, barTop - 17, {
         font = "GameFontNormalSmall",
         color = { 1, 0.13, 0.13 },
@@ -1014,16 +1090,22 @@ local function addNameplatePreview(y)
     State.detail:addRect(barLeft - 1, barTop - 1, barWidth + 2, barHeight + 2, { 0, 0, 0 }, 2)
     State.detail:addRect(barLeft, barTop, barWidth, barHeight, { 0.75, 0.08, 0.06 }, 3)
     State.detail:addRect(barLeft, barTop, barWidth, barHeight / 2, { 0.86, 0.2, 0.15 }, 3)
-    if ns.settings.shouldShowNameplateIcons then
+    if ns.settings.shouldShowNameplateIcons and ns.settings.nameplateLook ~= "icons" then
+        local isBelow = ns.settings.nameplateLineSide ~= "top"
+        addNameplateLines(barLeft, isBelow and (barTop + barHeight + 6) or (barTop - 19), isBelow)
+    elseif ns.settings.shouldShowNameplateIcons then
         -- The plate the game gives runs over the name and the bar: the icon sits off its side, or above it
-        local scale = math.max(0.5, math.min(2, tonumber(ns.settings.nameplateIconScale) or 1))
-        local glow, icon = ns.Nameplates.GLOW_SIZE * scale, ns.Nameplates.ICON_SIZE * scale
+        local size = math.max(0.5, math.min(2, tonumber(ns.settings.nameplateIconScale) or 1))
+        local scale = size * ns.NameplateParts.BASE_SCALE
+        local glow, icon = ns.NameplateParts.GLOW_SIZE * scale, ns.NameplateParts.ICON_SIZE * scale
         local plateLeft, plateRight, plateTop, plateMiddle = barLeft, barLeft + barWidth, barTop - 18, barTop - 4
         local x, iconY
         if ns.settings.nameplateIconSide == "right" then
             x, iconY = plateRight - 6 * scale, plateMiddle - glow / 2
         elseif ns.settings.nameplateIconSide == "top" then
-            x, iconY = left + width / 2 - glow / 2, plateTop - glow + 4 * scale
+            x, iconY = plateLeft, plateTop - glow + 4 * scale
+        elseif ns.settings.nameplateIconSide == "bottom" then
+            x, iconY = plateLeft, barTop + barHeight + 3
         else
             x, iconY = plateLeft - glow + 6 * scale, plateMiddle - glow / 2
         end
@@ -1132,7 +1214,7 @@ local function addOverview(y)
         State.detail:addButton(PADDING - 4, top - 4, width + 8, height + 8, applyQuickSetup, setup)
         y = top + height + 12
     end
-    return y + 4
+    return ns.LogSettingsIntegrations.addOverviewLine(y + 4)
 end
 
 local function countMissed()
@@ -1189,13 +1271,10 @@ local function addLanguageDropdown(y)
     local top = y
     local dropdown = getLanguageDropdown()
     local rightSpace = dropdown and DROPDOWN_WIDTH + 12 or 0
-    y = addSettingText(
-        y,
-        PADDING,
-        "OneMoreQuest's own words",
-        "Quests, places, people and items keep the names the game gives them.",
-        rightSpace
-    )
+    y = addSettingText(y, PADDING, {
+        label = "OneMoreQuest's own words",
+        note = "Quests, places, people and items keep the names the game gives them.",
+    }, rightSpace)
     local chosen = ns.Locale.LANGUAGES[1]
     for _, language in ipairs(ns.Locale.LANGUAGES) do
         if language.value == ns.settings.language then
@@ -1228,8 +1307,7 @@ local function addLanguageDropdown(y)
 end
 
 local function addAbout(y)
-    local getMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    local version = getMetadata and getMetadata(ns.ADDON_FOLDER or "OneMoreQuest", "Version") or "?"
+    local version = ns.getAddOnVersion(ns.ADDON_FOLDER or "OneMoreQuest")
     y = addSettingsHeading(y, ns.ADDON_TITLE .. " " .. tostring(version))
     y = addBody(
         y,
@@ -1264,13 +1342,11 @@ local function addAbout(y)
         ) + 6
     end
     -- Every other addon OneMoreQuest works with now: those it reads from, translates or narrates with, and
-    -- makes room for (Compatibility\, Translators\), each with what it brings
+    -- makes room for (Integrations\), each with what it brings
     y = addSettingsHeading(y, ns.L("Works with"))
     local integrations = {}
-    for _, source in ipairs({ ns.Compatibility.getIntegrations(), ns.QuestText.getIntegrations() }) do
-        for _, integration in ipairs(source) do
-            integrations[#integrations + 1] = integration
-        end
+    for _, integration in ipairs(ns.Integrations.describe()) do
+        integrations[#integrations + 1] = integration
     end
     table.sort(integrations, function(first, second)
         return first.label < second.label
@@ -1408,6 +1484,30 @@ local function addSpoilerPresets(y)
     return y + 14
 end
 
+-- What other settings pages draw with, so every page looks one (the Integrations page: SettingsIntegrations.lua)
+SettingsView.parts = {
+    addHeading = addSettingsHeading,
+    addRule = addRule,
+    addSegment = addSegment,
+    layOutSegments = layOutSegments,
+    measureText = measureText,
+    addRedButton = addRedButton,
+    measureRedButton = measureRedButton,
+    showSegmentGlow = showSegmentGlow,
+    hideSegmentGlow = hideSegmentGlow,
+    CHECK_BOX = CHECK_BOX,
+    CHECK_TICK = CHECK_TICK,
+    CHECK_TICK_DISABLED = CHECK_TICK_DISABLED,
+    CHECK_SIZE = CHECK_SIZE,
+    SEGMENT_HEIGHT = SEGMENT_HEIGHT,
+    SEGMENT_GAP = SEGMENT_GAP,
+    LABEL = LABEL,
+    NOTE = NOTE,
+    DISABLED = DISABLED,
+}
+
+local addSettingsGroup -- (below: one group of a section)
+
 ---The chosen section on its dark ground: its preview, then its groups of switches and choices.
 ---@return number height
 local function drawSettingsPage()
@@ -1420,6 +1520,8 @@ local function drawSettingsPage()
         return addOverview(y) + PADDING
     elseif section.kind == "about" then
         return addAbout(y) + PADDING
+    elseif section.kind == "integrations" then
+        return ns.LogSettingsIntegrations.draw(y) + PADDING
     end
     if PREVIEWS[section.preview] then
         y = PREVIEWS[section.preview](y)
@@ -1438,53 +1540,55 @@ local function drawSettingsPage()
         })
     end
     for _, group in ipairs(section.groups or { { options = section.options or {} } }) do
-        if group.title then
-            y = addSettingsHeading(y + 4, ns.L(group.title))
-        end
-        if group.note then
-            y = y
-                + State.detail:addText(
-                    ns.L(group.note),
-                    PADDING,
-                    y - 2,
-                    { font = "GameFontHighlightSmall", color = NOTE, width = State.detail.width - 2 * PADDING }
-                )
-                + 8
-        end
-        -- (a group may make its options as it is drawn: the hidden quests, each with its button)
-        -- (an option with no meaning as things are set is left out of the page: Settings' hiddenUnless)
-        local shownOptions = {}
-        for _, option in ipairs(group.getOptions and group.getOptions() or group.options) do
-            if not (option.isHidden and option.isHidden()) then
-                shownOptions[#shownOptions + 1] = option
-            end
-        end
-        for _, option in ipairs(shownOptions) do
-            if option.isSpoilerPresets then
-                y = addSpoilerPresets(y)
-            elseif option.choices and option.isDropdown then
-                y = addSettingDropdown(y, option)
-            elseif option.choices then
-                y = addSettingChoice(y, option)
-            elseif option.stepKey then
-                y = addSettingStepper(y, option)
-            elseif option.key or option.keys then
-                y = addSettingCheck(y, option)
-            else
-                y = addSettingAction(y, option)
-            end
-        end
-        if group.footnote then
-            local height = State.detail:addText(
-                ns.L(group.footnote),
-                PADDING,
-                y,
-                { font = "GameFontHighlightSmall", color = NOTE, width = State.detail.width - 2 * PADDING }
-            )
-            y = y + height + 10
-        end
+        y = addSettingsGroup(y, group)
     end
     return y + PADDING
+end
+
+---One option of a group, drawn as its kind is: a switch, a choice, a number in steps, or an action's button.
+---@return number y Below it
+local function addSettingOption(y, option)
+    if option.isSpoilerPresets then
+        return addSpoilerPresets(y)
+    elseif option.choices and option.isDropdown then
+        return addSettingDropdown(y, option)
+    elseif option.choices then
+        return addSettingChoice(y, option)
+    elseif option.stepKey then
+        return addSettingStepper(y, option)
+    elseif option.key or option.keys then
+        return addSettingCheck(y, option)
+    end
+    return addSettingAction(y, option)
+end
+
+---A group of a section: its title on the carved plate, its note, its options, its footnote (or nothing, while the
+---group says it has nothing to show).
+---@return number y Below it
+function addSettingsGroup(y, group)
+    if group.isHidden and group.isHidden() then
+        return y
+    end
+    local width = State.detail.width - 2 * PADDING
+    if group.title then
+        y = addSettingsHeading(y + 4, ns.L(group.title))
+    end
+    if group.note then
+        local font = { font = "GameFontHighlightSmall", color = NOTE, width = width }
+        y = y + State.detail:addText(ns.L(group.note), PADDING, y - 2, font) + 8
+    end
+    -- (a group may make its options as it is drawn: the hidden quests, the integrations)
+    -- (an option with no meaning as things are set is left out of the page: Settings' hiddenUnless)
+    for _, option in ipairs(group.getOptions and group.getOptions() or group.options) do
+        if not (option.isHidden and option.isHidden()) then
+            y = addSettingOption(y, option)
+        end
+    end
+    if group.footnote then
+        local font = { font = "GameFontHighlightSmall", color = NOTE, width = width }
+        y = y + State.detail:addText(ns.L(group.footnote), PADDING, y, font) + 10
+    end
+    return y
 end
 
 local SECTION_ROW_HEIGHT = 32

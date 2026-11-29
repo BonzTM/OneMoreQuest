@@ -25,6 +25,7 @@ local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\Media\\"
 local MARK_SIZE = ns.Widgets.MARK_SIZE -- a map mark's own size; the tracker's is that, scaled down
 local RING_SIZE = 18 -- the quest's mark before its title
 local BOX_SIZE = 12
+local ICON_SIZE = 14 -- another addon's icon before its line (TrackerSections)
 local BADGE_TEXT = { 0.72, 0.68, 0.55 }
 
 local HEADER_HEIGHT = 28
@@ -37,6 +38,8 @@ local SCROLL_STEP = 40
 local frame, scrollFrame, content
 local scrollOffset = 0
 local currentEntry -- the quest whose rows are being added; every one of them reacts to the mouse
+-- The rows that have other addons' slots in them (TrackerButtons), noted as they are drawn; nil while no addon puts any
+local slotRows
 local rows, usedRowCount = {}, 0
 local cursor = 0
 local activeQuestId -- the quest shown in full right now
@@ -116,7 +119,92 @@ local function toggleFocus(entry)
     end
 end
 
----A quest's actions on a right click, in the game's own menu.
+-- The quest menu's groups, each a step of its own (Tracker.openQuestMenu): following the quest, looking it up,
+-- sharing it, letting it go. Each adds its entries with their pictures (Widgets.setMenuIcon).
+local QuestMenu = {}
+
+---Following it: the focus, a hint, the waypoint, and with a controller its item onto the gamepad's action bar.
+function QuestMenu.addFollowItems(root, entry, owner)
+    local questId, setIcon = entry.questId, ns.Widgets.setMenuIcon
+    local isActive = questId == activeQuestId
+    setIcon(
+        root:CreateButton(ns.L(isActive and "Unfocus" or "Focus"), function()
+            ns.Focus.set(not isActive and questId or nil)
+        end),
+        "focus"
+    )
+    -- Something of it held back that a hint could show (never in Guide)
+    if ns.Spoilers.canHint(questId) then
+        setIcon(
+            root:CreateButton(ns.L("Need a hint?"), function()
+                openHint(questId, owner)
+            end),
+            "hint"
+        )
+    end
+    if ns.Waypoints.getQuestPlace(entry) and (not ns.Spoilers.isActive() or isPlaceTold(entry)) then
+        setIcon(
+            root:CreateButton(ns.L(ns.Waypoints.getMenuLabel()), function()
+                ns.Waypoints.setByHand(entry)
+            end),
+            "waypoint"
+        )
+    end
+    -- With a controller, its item onto the gamepad's action bar, as the game's own tracker offers it
+    local editFrame = entry.item
+        and entry.item.itemId
+        and ns.Gamepad
+        and ns.Gamepad.isGamepadUI()
+        and _G.GamepadActionBarEditFrame
+    if editFrame and editFrame.BindItem then
+        local bind = root:CreateButton(
+            _G.CONTEXT_ACTION_LABEL_BIND_TO_GAMEPAD_ACTION_BAR or ns.L("Put its item on the action bar"),
+            function()
+                if ns.GamepadTracker then
+                    ns.GamepadTracker.release()
+                end
+                editFrame:BindItem(entry.item.itemId)
+            end
+        )
+        setIcon(bind, entry.item.texture and { file = entry.item.texture } or "focus")
+    end
+end
+
+---Looking it up: the quest log, the diagram, Wowhead.
+function QuestMenu.addLookUpItems(root, entry)
+    ns.Widgets.setMenuIcon(
+        root:CreateButton(ns.L("Open in the quest log"), function()
+            if ns.GamepadTracker then
+                ns.GamepadTracker.release() -- (the quest window has the pad then, not the tracker)
+            end
+            Tracker.openInLog(entry)
+        end),
+        "questLog"
+    )
+    ns.LogDiagram.addMenuItem(root, entry.questId)
+    ns.WowheadLink.addMenuItem(root, entry.questId)
+end
+
+---Letting it go: off the tracker, or out of the log.
+function QuestMenu.addLeaveItems(root, questId)
+    ns.Widgets.setMenuIcon(
+        root:CreateButton(ns.L("Untrack"), function()
+            C_QuestLog.RemoveQuestWatch(questId)
+            ns.QuestState.forgetWatches()
+            ns.Focus.handleQuestGone(questId) -- the windows let go of it, and the focus if it was it
+            Tracker.refresh()
+        end),
+        "untrack"
+    )
+    ns.Widgets.setMenuIcon(
+        root:CreateButton("|cffff5040" .. ns.L("Abandon") .. "|r", function()
+            ns.Log.abandonQuest(questId)
+        end),
+        "abandon"
+    )
+end
+
+---A quest's actions on a right click, in the game's own menu, in groups split by lines.
 ---@param entry table The quest as the tracker shows it (Model's entry)
 ---@param owner table The frame the menu opens at (the quest's row)
 function Tracker.openQuestMenu(entry, owner)
@@ -127,70 +215,13 @@ function Tracker.openQuestMenu(entry, owner)
     ns.openMenu(owner, function(_, root)
         ns.Widgets.setMenuFonts(root) -- Czech letters in the game's menu
         root:CreateTitle(entry.title)
-        local isActive = questId == activeQuestId
-        root:CreateButton(ns.L(isActive and "Unfocus" or "Focus"), function()
-            ns.Focus.set(not isActive and questId or nil)
-        end)
-        -- Something of it held back that a hint could show (never in Guide)
-        if ns.Spoilers.canHint(questId) then
-            root:CreateButton(ns.L("Need a hint?"), function()
-                openHint(questId, owner)
-            end)
-        end
-        if ns.Waypoints.getQuestPlace(entry) and (not ns.Spoilers.isActive() or isPlaceTold(entry)) then
-            root:CreateButton(ns.L(ns.Waypoints.hasTomTom() and "Set a TomTom waypoint" or "Set a waypoint"), function()
-                ns.Waypoints.setByHand(entry)
-            end)
-        end
-        root:CreateButton(ns.L("Share to chat"), function()
-            ns.QuestState.linkInChat(questId)
-        end)
-        ns.WowheadLink.addMenuItem(root, questId)
-        root:CreateButton(ns.L("Open in the quest log"), function()
-            if ns.GamepadTracker then
-                ns.GamepadTracker.release() -- (the quest window has the pad then, not the tracker)
-            end
-            Tracker.openInLog(entry)
-        end)
-        ns.LogDiagram.addMenuItem(root, questId)
-        root:CreateButton(ns.L("Untrack"), function()
-            C_QuestLog.RemoveQuestWatch(questId)
-            ns.QuestState.forgetWatches()
-            ns.Focus.handleQuestGone(questId) -- the windows let go of it, and the focus if it was it
-            Tracker.refresh()
-        end)
-        local share = root:CreateButton(ns.L("Share with the party"), function()
-            ns.Log.shareQuest(questId)
-        end)
-        local canShare = C_QuestLog.IsPushableQuest
-            and C_QuestLog.IsPushableQuest(questId)
-            and IsInGroup
-            and IsInGroup()
-        if not canShare and share.SetEnabled then
-            share:SetEnabled(false)
-        end
-        ns.QuestText.addVoiceMenuItems(root, questId) -- a translation addon's narration, when the quest has one
-        -- With a controller, its item onto the gamepad's action bar, as the game's own tracker offers it
-        local editFrame = entry.item
-            and entry.item.itemId
-            and ns.Gamepad
-            and ns.Gamepad.isGamepadUI()
-            and _G.GamepadActionBarEditFrame
-        if editFrame and editFrame.BindItem then
-            root:CreateButton(
-                _G.CONTEXT_ACTION_LABEL_BIND_TO_GAMEPAD_ACTION_BAR or ns.L("Put its item on the action bar"),
-                function()
-                    if ns.GamepadTracker then
-                        ns.GamepadTracker.release()
-                    end
-                    editFrame:BindItem(entry.item.itemId)
-                end
-            )
-        end
+        QuestMenu.addFollowItems(root, entry, owner)
         root:CreateDivider()
-        root:CreateButton("|cffff5040" .. ns.L("Abandon") .. "|r", function()
-            ns.Log.abandonQuest(questId)
-        end)
+        QuestMenu.addLookUpItems(root, entry)
+        root:CreateDivider()
+        ns.Log.addShareMenuItems(root, questId, true)
+        root:CreateDivider()
+        QuestMenu.addLeaveItems(root, questId)
     end)
 end
 
@@ -206,7 +237,23 @@ local function openZoneMenu(row)
     end)
 end
 
+---Another addon's section (TrackerSections): its heading folds it as a zone's does, or gives a right click to the
+---addon; its lines' clicks go to the addon.
+local function handleSectionClick(row, mouseButton)
+    local shown = row.trackerSection
+    if row.trackerLine or mouseButton == "RightButton" then
+        ns.TrackerSections.click(shown, row.trackerLine or nil, mouseButton)
+        return
+    end
+    ns.TrackerSections.toggleCollapsed(shown)
+    Tracker.refresh()
+end
+
 local function handleRowClick(row, mouseButton)
+    if row.trackerSection then
+        handleSectionClick(row, mouseButton)
+        return
+    end
     if row.isHintLine and mouseButton ~= "RightButton" then
         openHint(row.entry.questId, row)
         return
@@ -279,6 +326,7 @@ local function createRow()
     row.rightText = remember(ns.Widgets.createFontString(row, "OVERLAY", "GameFontHighlightSmall"))
     row.rightText:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     row.portraits = {} -- the party's faces, under the focused quest's title
+    row.slotFrames = {} -- other addons' slots on it (TrackerButtons), made as they are first needed
     row.chainIcon = remember(row:CreateTexture(nil, "ARTWORK"))
     row.chainIcon:SetTexture(CHAIN_ICON)
     row.chainIcon:SetVertexColor(TAN[1], TAN[2], TAN[3])
@@ -299,6 +347,10 @@ local function createRow()
     row.tick:SetTexture(READY_ICON)
     row.tick:SetSize(BOX_SIZE + 2, BOX_SIZE + 2)
     row.tick:SetPoint("CENTER", row.box, "CENTER", 1, 1)
+    -- Another addon's icon before its line's text (TrackerSections)
+    row.icon = remember(row:CreateTexture(nil, "ARTWORK"))
+    row.icon:SetSize(ICON_SIZE, ICON_SIZE)
+    row.icon:SetPoint("LEFT", row, "LEFT", INDENT, 0)
     -- The quest's mark before the title, exactly as the map draws it in the look chosen in the settings. A click on
     -- it puts the quest in focus (its waypoint, its marks lit), or takes the focus off; the rest of the row opens it
     row.mark = ns.MapMarks.createMarkButton(row)
@@ -357,11 +409,45 @@ local function placeTitleIcons(row, want)
     return voiceTo
 end
 
----The left text runs from its indent to whatever stands right of it: the speaker, the chain's icon, the right text.
----Its two points are set again only when either differs from what it has.
-local function placeLeftText(row, want, voiceTo)
-    local endsAt = voiceTo and row.voiceIcon or want.chain and row.chainIcon or row.rightText
-    local endGap = voiceTo and -4 or -6
+---Other addons' slots (TrackerButtons), right of the text and before the row's own marks (the speaker, the chain's
+---icon, the right text): each a frame of the row's, as wide as its addon asked and as tall as the row; the ones not
+---used this time hidden, their anchors cleared.
+---@return Region? leftmost The leftmost slot, where the text ends; nil without any
+local function placeSlots(row, want, voiceTo)
+    local slots = want.slots
+    local count = slots and #slots.providers or 0
+    local leftmost
+    if count > 0 then
+        local marksStart = voiceTo and row.voiceIcon or want.chain and row.chainIcon or row.rightText
+        slots.frames = {}
+        for index = 1, count do
+            local slotFrame = row.slotFrames[index]
+            if not slotFrame then
+                slotFrame = CreateFrame("Frame", nil, row)
+                row.slotFrames[index] = slotFrame
+            end
+            slotFrame:SetSize(slots.widths[index], want.height)
+            local gap = leftmost and -ns.TrackerButtons.COLUMN_GAP or -4
+            ns.Widgets.place(slotFrame, "RIGHT", leftmost or marksStart, "LEFT", gap, 0)
+            slotFrame:Show()
+            slots.frames[index], leftmost = slotFrame, slotFrame
+        end
+    end
+    for index = count + 1, #row.slotFrames do
+        local slotFrame = row.slotFrames[index]
+        if slotFrame:IsShown() then
+            slotFrame:Hide()
+            slotFrame:ClearAllPoints()
+        end
+    end
+    return leftmost
+end
+
+---The left text runs from its indent to whatever stands right of it: other addons' slots, the speaker, the chain's
+---icon, the right text. Its two points are set again only when either differs from what it has.
+local function placeLeftText(row, want, voiceTo, slotsStart)
+    local endsAt = slotsStart or voiceTo and row.voiceIcon or want.chain and row.chainIcon or row.rightText
+    local endGap = (slotsStart or voiceTo) and -4 or -6
     if row.leftIndent == want.indent and row.leftEndsAt == endsAt and row.leftEndGap == endGap then
         return
     end
@@ -398,12 +484,17 @@ local function flushRow()
     row:SetWidth(getWidth()) -- the width may have been dragged since the row was made
     row:SetHeight(want.height)
     ns.Widgets.place(row, "TOPLEFT", content, "TOPLEFT", SIDE_MARGIN, -want.top)
-    placeLeftText(row, want, placeTitleIcons(row, want))
+    local voiceTo = placeTitleIcons(row, want)
+    placeLeftText(row, want, voiceTo, placeSlots(row, want, voiceTo))
     setRowText(row.leftText, want.leftText, want.leftFont, want.leftColor)
     setRowText(row.rightText, want.rightText, want.rightFont, want.rightColor)
     row.mark:SetShown(want.mark)
     row.box:SetShown(want.box)
     row.tick:SetShown(want.tick)
+    if want.icon then
+        row.icon:SetTexture(want.icon)
+    end
+    row.icon:SetShown(want.icon ~= nil)
     for index = want.faces + 1, #row.portraits do
         row.portraits[index]:Hide()
     end
@@ -412,7 +503,7 @@ end
 
 ---Next row from the pool, placed below the previous one, showing nothing until whoever asked says what, in
 ---row.want: its texts (leftText, rightText), their fonts and colours (kept as they were when not said), and which
----of its parts show (mark, box, tick, chain, voice, and faces: how many of the party's).
+---of its parts show (mark, box, tick, chain, voice, icon: a texture, and faces: how many of the party's).
 local function addRow(height, indent)
     flushRow()
     usedRowCount = usedRowCount + 1
@@ -423,13 +514,16 @@ local function addRow(height, indent)
     end
     row.entry, row.zoneId, row.isCollapsed, row.isZonesLine, row.isHintLine = currentEntry, nil, nil, false, false
     row.zoneName, row.zoneQuestIds, row.isTitle = nil, nil, nil
+    row.trackerSection, row.trackerLine = false, false
     local want = row.want
     want.height, want.top, want.indent = height, cursor, indent or 0
     want.leftText, want.rightText = "", ""
     want.leftFont, want.rightFont, want.leftColor, want.rightColor = nil, nil, nil, nil
     want.mark, want.box, want.tick, want.chain, want.voice = false, false, false, false, false
     want.isUnlock = false
+    want.icon = nil
     want.faces = 0
+    want.slots = nil
     want.mouse = currentEntry ~= nil
     openRow = row
     cursor = cursor + height
@@ -438,6 +532,18 @@ end
 
 local function addGap(height)
     cursor = cursor + height
+end
+
+---Asks the addons that put things in the tracker's rows (TrackerButtons) about a row as it is drawn: the slots they
+---want on it are kept room for, and the row noted for giving them out after the drawing.
+---@param slotRow TrackerButtonRow What the row is, as the addons are asked
+local function noteSlots(row, slotRow)
+    if not slotRows or ns.TrackerButtons.measure(slotRow) == 0 then
+        return
+    end
+    slotRow.offset, slotRow.size = row.want.top, row.want.height
+    row.want.slots = slotRow
+    slotRows[#slotRows + 1] = slotRow
 end
 
 local function addZoneRow(group)
@@ -619,6 +725,9 @@ local function addTitleRow(entry, isActive)
     -- Its narration, only while it plays (the right-click menu plays, queues and stops it)
     if ns.QuestText.getVoiceState(entry.questId) == "playing" then
         want.voice = true
+    end
+    if slotRows then
+        noteSlots(row, { kind = "quest", questId = entry.questId })
     end
 end
 
@@ -1867,8 +1976,9 @@ local function applyLook()
 end
 
 ---One quest's lines, with its band, its flash and its item button's place.
+---@param beside { items: table[] } What stands beside the tracker, noted as it is drawn
 ---@return number top, number bottom Where its lines are
-local function drawQuest(entry, isBanded, itemPlacements)
+local function drawQuest(entry, isBanded, beside)
     addGap(4)
     local isActive = entry.questId == activeQuestId
     noteProgress(entry, true)
@@ -1877,15 +1987,16 @@ local function drawQuest(entry, isBanded, itemPlacements)
         placeBand(top, bottom)
     end
     placeFlash(entry.questId, top, bottom)
+    local itemSize = entry.item and (isActive and 32 or 26) or 0
     if entry.item then
-        itemPlacements[#itemPlacements + 1] = { item = entry.item, offset = top, size = isActive and 32 or 26 }
+        beside.items[#beside.items + 1] = { item = entry.item, offset = top, size = itemSize }
     end
     return top, bottom
 end
 
 ---The zones the filter keeps, each its heading and, open, its quests' lines.
 ---@return number? activeTop, number? activeBottom Where the quest in focus's lines are, for its band and bar
-local function drawGroups(groups, itemPlacements)
+local function drawGroups(groups, beside)
     local isBanded = Tracker.getBackgroundMode() == "bands"
     local activeTop, activeBottom
     for _, group in ipairs(groups) do
@@ -1896,7 +2007,7 @@ local function drawGroups(groups, itemPlacements)
         end
         if not group.isCollapsed then
             for _, entry in ipairs(group.entries) do
-                local top, bottom = drawQuest(entry, isBanded, itemPlacements)
+                local top, bottom = drawQuest(entry, isBanded, beside)
                 if entry.questId == activeQuestId then
                     activeTop, activeBottom = top, bottom
                 end
@@ -1936,6 +2047,69 @@ local function addFilterNote(shownGroups, hiddenCount)
         )
     end
     addInfoRow(ns.Lp(hiddenCount, "%d more hidden by the filter", "%d more hidden by the filter"), GREY)
+end
+
+---Another addon's section's heading, as a zone's: its title plain, how many of its lines are still to do.
+local function addSectionHeading(shown, isCollapsed)
+    local row = addRow(rowHeights.zone)
+    row.trackerSection = shown
+    local section, toDo = shown.section, 0
+    for _, line in ipairs(section.lines) do
+        toDo = toDo + (line.isDone and 0 or 1)
+    end
+    row.want.leftFont, row.want.leftColor = Look.getFont("zone"), TAN
+    row.want.leftText = (isCollapsed and "+ " or "") .. section.title
+    row.want.rightFont, row.want.rightColor = Look.getFont("zone"), TAN
+    row.want.rightText = toDo > 0 and toDo or ""
+    row.want.mouse = true
+end
+
+---One of another addon's lines, as an objective's: its count leading (have / need), its icon before it, greyed once
+---done. It takes the mouse when there is something to do with it: a click its addon takes, an item's tooltip.
+local function addSectionLine(shown, line)
+    local row = addRow(rowHeights.text, INDENT)
+    row.trackerSection, row.trackerLine = shown, line
+    local want = row.want
+    want.leftFont, want.rightFont = Look.getFont("text"), Look.getFont("text")
+    local text = line.text
+    if line.need then
+        local count = line.have .. "/" .. line.need
+        text = (line.isDone and count or ("|cffffd100" .. count .. "|r")) .. " " .. text
+    end
+    if line.icon then
+        want.icon, want.indent = line.icon, INDENT + ICON_SIZE + 4
+    end
+    want.leftText, want.leftColor = text, line.isDone and GREY or WHITE
+    want.mouse = line.id ~= nil or line.itemId ~= nil
+    if slotRows then
+        local integration = ns.Integrations.getIntegrationOf(shown.provider)
+        local slotRow = { kind = "line", section = shown.section.id, line = line.id }
+        slotRow.integration = integration and integration.id
+        noteSlots(row, slotRow)
+    end
+end
+
+---Other addons' sections (TrackerSections), under the quests: each a heading and, open, its lines.
+---@return number count How many sections there are, drawn or not
+local function drawOutsideSections(isFolded)
+    local sections = ns.TrackerSections.getShown()
+    if isFolded then
+        return #sections
+    end
+    local isBanded = Tracker.getBackgroundMode() == "bands"
+    for _, shown in ipairs(sections) do
+        local top = cursor
+        local isCollapsed = ns.TrackerSections.isCollapsed(shown)
+        addSectionHeading(shown, isCollapsed)
+        if isBanded then
+            placeBand(top, cursor)
+        end
+        for index = 1, isCollapsed and 0 or #shown.section.lines do
+            addSectionLine(shown, shown.section.lines[index])
+        end
+        addGap(10)
+    end
+    return #sections
 end
 
 ---Ends the drawing's rows and bands: the last row put on its parts, the rows and bands not used this time hidden.
@@ -1989,17 +2163,26 @@ local function applyGround()
     end
 end
 
----Item buttons sit beside their quests, so they scroll with them and go when their quest is out of view.
-local function placeItemButtons(itemPlacements, visibleHeight, isShown)
-    local visiblePlacements = {}
-    for _, placement in ipairs(itemPlacements) do
+---@return table[] visible What stands beside rows in view, its offset now from the tracker's top (they scroll with
+---their rows and go when their row is out of view)
+local function keepVisible(placed, visibleHeight)
+    local visible = {}
+    for _, placement in ipairs(placed) do
         local offset = placement.offset - scrollOffset
-        if offset >= 0 and offset + placement.size <= visibleHeight then
+        if offset >= 0 and offset + (placement.size or rowHeights.text) <= visibleHeight then
             placement.offset = HEADER_HEIGHT + offset
-            visiblePlacements[#visiblePlacements + 1] = placement
+            visible[#visible + 1] = placement
         end
     end
-    ns.ItemButtons.apply(isShown and frame or nil, isShown and visiblePlacements or {})
+    return visible
+end
+
+---Item buttons sit beside their quests; other addons are given their slots in the rows in view (TrackerButtons).
+local function placeBesideButtons(beside, visibleHeight, isShown)
+    ns.ItemButtons.apply(isShown and frame or nil, isShown and keepVisible(beside.items, visibleHeight) or {})
+    if slotRows then
+        ns.TrackerButtons.apply(isShown and keepVisible(slotRows, visibleHeight) or {})
+    end
 end
 
 ---Draws the tracker again: its band, its zones and quests as the filter keeps them, its height, its ground, and the
@@ -2019,29 +2202,32 @@ function Tracker.refresh()
     local shownGroups, hiddenCount, counts = filterGroups(model)
     noteCount = noteCount + 1
     Tracker.drawBand(isFolded, counts)
-    local itemPlacements = {}
+    local beside = { items = {} }
+    -- Other addons' slots in the rows (TrackerButtons): the rows that have them, noted as they are drawn
+    slotRows = ns.TrackerButtons.isWanted() and {} or nil
     local activeTop, activeBottom
     if not isFolded then
-        activeTop, activeBottom = drawGroups(shownGroups, itemPlacements)
+        activeTop, activeBottom = drawGroups(shownGroups, beside)
     end
     noteUndrawnQuests(model)
     if not isFolded then
         addFilterNote(shownGroups, hiddenCount)
     end
+    local sectionCount = drawOutsideSections(isFolded)
     hideUnusedRows()
     placeActiveBand(activeTop, activeBottom)
     local visibleHeight = Tracker.fitHeight(cursor)
     if isResizing then
         Tracker.placeOutline()
     end
-    local isShown = ns.settings.isShown and model.questCount > 0 and situation ~= "hide"
+    local isShown = ns.settings.isShown and (model.questCount > 0 or sectionCount > 0) and situation ~= "hide"
     applyGround()
     if isShown then
         frame:Show()
     else
         frame:Hide()
     end
-    placeItemButtons(itemPlacements, visibleHeight, isShown)
+    placeBesideButtons(beside, visibleHeight, isShown)
     if ns.GamepadTracker then
         ns.GamepadTracker.handleDrawn() -- a controller's cursor on it: its stops and prompts again
     end

@@ -624,7 +624,7 @@ test(
             ns.Chronicle.compactEntry({ questId = 301, turnedInAt = 5000, experience = 900, playerLevel = 14 })
         -- Another addon's: 301 again (the same hand-in, a minute off, and when it was accepted), 201 (only it knows it),
         -- and 103 twice, a day apart (a quest done again)
-        ns.History.registerProvider({
+        local other = {
             name = "Other",
             order = 20,
             getCompletions = function()
@@ -635,7 +635,8 @@ test(
                     ns.Chronicle.readAsEntry({ questId = 103, turnedInAt = 1000 + 86400 }),
                 }
             end,
-        })
+        }
+        ns.Integrations.register({ id = "Other", label = "Other", providers = { history = other } })
         -- The game's: 301 and 201 done, and 501 (nobody dates it)
         state.turnedInQuestIds[301], state.turnedInQuestIds[201], state.turnedInQuestIds[501] = true, true, true
         ns.History.invalidate()
@@ -682,7 +683,7 @@ test("Questie's journey is copied into the chronicle while Questie is on, and re
             },
         },
     }
-    ns.Compatibility.getProvider("Questie").importHistory()
+    ns.Integrations.get("Questie").importHistory()
     QuestieConfig = nil -- Questie turned off: its saved data no longer there
     ns.History.invalidate()
     local found
@@ -716,9 +717,10 @@ test("Questie's journey is found under Forever's character key, the name and sur
             },
         },
     }
-    ns.Compatibility.getProvider("Questie").importHistory()
-    QuestieConfig, UnitNameUnmodified = nil, nil
+    ns.Integrations.get("Questie").importHistory()
+    -- (read as this character: the chronicle is kept under its full name, the surname included)
     local imported = ns.Chronicle.getBook().imported
+    QuestieConfig, UnitNameUnmodified = nil, nil
     expectEqual(imported and imported.Questie and #imported.Questie.completions, 1, "the completion copied")
 end)
 test("one lucky quest is the luckiest on every page, never the unluckiest", function()

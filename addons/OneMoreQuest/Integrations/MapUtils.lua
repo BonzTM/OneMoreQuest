@@ -14,8 +14,9 @@ local POPUP = "ONE_MORE_QUEST_MAPUTILS"
 local QUEST_PIN_KEYS = { "QUESTGIVERWORLDMAPPINS", "QUESTTURNINWORLDMAPPINS" }
 
 local MapUtils = {
-    name = "MapUtils",
+    id = "MapUtils",
     label = "MapUtils",
+    addon = "MapUtils",
     about = "On its one map, quest marks show on every zone in view. The map stays where you moved it when OneMoreQuest's window opens beside it, and its dungeon entrances carry OneMoreQuest's dungeon marks. Its own quest givers and turn-ins would double OneMoreQuest's: OneMoreQuest asks once whether to turn them off.",
 }
 
@@ -133,4 +134,8 @@ function MapUtils.getMapView(map)
     return VIEW
 end
 
-ns.Compatibility.register(MapUtils)
+MapUtils.providers = {
+    moments = { placesMap = MapUtils.placesMap, onLoginSettled = MapUtils.onLoginSettled },
+    mapView = { getMapView = MapUtils.getMapView },
+}
+ns.Integrations.register(MapUtils)

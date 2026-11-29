@@ -254,7 +254,10 @@ end
 ---@param row Button The row, with the quest it is of (row.entry)
 function TrackerTooltip.show(row)
     local entry = row.entry
-    if not entry then
+    if row.trackerLine then
+        ns.TrackerSections.showTooltip(row, row.trackerLine) -- (another addon's line: an item's own tooltip)
+        return
+    elseif not entry then
         return
     elseif row.isHintLine then
         showHintTooltip(row)

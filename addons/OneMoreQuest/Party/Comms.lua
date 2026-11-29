@@ -410,7 +410,31 @@ local function composeLogEntries()
     return entries
 end
 
----Sends the whole log to the group, and to the Questie players in it in Questie's own words; or, as the answer
+-- Other channels a group's progress travels on are integrations (Integrations.lua) of the kind "partySync": Questie's
+-- party messages (QuestieBridge.lua), or another addon's. Each is told what this channel sends, at the same moments,
+-- and hears the messages of its own prefix; what it hears goes into the same remote quests (setRemoteQuest).
+---@class PartySyncProvider
+---@field prefix string The addon-message prefix its messages come under
+---@field handleMessage fun(text: string, channel: string, sender: string) A message of its prefix was heard
+---@field create fun()? Once at login (its prefix registered)
+---@field sendLog fun(channel: string)? The whole log goes to the group
+---@field sendQuest fun(questId: number, channel: string)? A quest's counts changed
+---@field sendRemoval fun(questId: number, channel: string)? A quest left the log
+---@field requestLogs fun(channel: string)? The player joined a group: ask the others for theirs
+ns.Integrations.defineKind("partySync", {
+    policy = "merge",
+    label = "Party progress",
+    required = { "handleMessage" },
+    -- One that came into play after login (switched on, or its addon now on) gets ready to listen, as at login
+    -- (registering its messages' prefix again is harmless)
+    onChange = function()
+        if eventFrame then
+            ns.Integrations.notify("partySync", "create")
+        end
+    end,
+})
+
+---Sends the whole log to the group, and through every other channel in play (Questie's) in its own words; or, as the answer
 ---to one member's hello, to that member alone.
 ---@param target string? The member who said hello
 function Comms.sendLog(target)
@@ -430,8 +454,8 @@ function Comms.sendLog(target)
     for _, message in ipairs(Comms.composeLogMessages(list)) do
         Comms.queueMessage(PREFIX, message, channel, target)
     end
-    if ns.QuestieBridge and not target then
-        ns.QuestieBridge.sendLog(channel)
+    if not target then
+        ns.Integrations.notify("partySync", "sendLog", channel)
     end
 end
 
@@ -446,9 +470,7 @@ function Comms.sendChanges()
         if sentEntries[questId] ~= entry then
             sentEntries[questId] = entry
             Comms.queueMessage(PREFIX, VERSION .. "|U|" .. entry, channel)
-            if ns.QuestieBridge then
-                ns.QuestieBridge.sendQuest(questId, channel)
-            end
+            ns.Integrations.notify("partySync", "sendQuest", questId, channel)
         end
     end
     for questId in pairs(sentEntries) do
@@ -466,9 +488,7 @@ function Comms.sendRemoval(questId)
         return
     end
     Comms.queueMessage(PREFIX, VERSION .. "|R|" .. questId, channel)
-    if ns.QuestieBridge then
-        ns.QuestieBridge.sendRemoval(questId, channel)
-    end
+    ns.Integrations.notify("partySync", "sendRemoval", questId, channel)
 end
 
 ---@return boolean isMember The player is in the group now: the roster as last seen, else as it is this moment (a
@@ -568,9 +588,7 @@ function Comms.handleGroupChange()
     if wasAlone then
         local channel = Comms.getGroupChannel()
         Comms.queueMessage(PREFIX, VERSION .. "|H", channel)
-        if ns.QuestieBridge then
-            ns.QuestieBridge.requestLogs(channel)
-        end
+        ns.Integrations.notify("partySync", "requestLogs", channel)
         Comms.sendLog()
     end
 end
@@ -583,8 +601,12 @@ local function handleEvent(_, event, ...)
         end
         if prefix == PREFIX then
             pcall(Comms.handleMessage, text, sender, channel)
-        elseif ns.QuestieBridge and prefix == ns.QuestieBridge.PREFIX then
-            ns.QuestieBridge.handleMessage(text, channel, sender)
+            return
+        end
+        for _, provider in ipairs(ns.Integrations.getActive("partySync")) do
+            if prefix == provider.prefix then
+                ns.Integrations.call(provider, "handleMessage", text, channel, sender)
+            end
         end
     elseif event == "QUEST_LOG_UPDATE" then
         if not isUpdateScheduled and C_Timer then
@@ -609,9 +631,7 @@ function Comms.create()
     if register then
         pcall(register, PREFIX)
     end
-    if ns.QuestieBridge then
-        ns.QuestieBridge.create()
-    end
+    ns.Integrations.notify("partySync", "create")
     eventFrame = CreateFrame("Frame")
     for _, event in ipairs({
         "CHAT_MSG_ADDON",

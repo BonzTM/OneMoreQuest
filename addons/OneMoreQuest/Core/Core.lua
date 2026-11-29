@@ -78,9 +78,19 @@ local DEFAULT_SETTINGS = {
     shouldShowFocusedAreasOnly = false, -- areas drawn only for the quest in focus
     shouldFadeMarksNearPlayer = false, -- minimap marks over the player's arrow faded
     shouldHideMarksOnContinents = false, -- continent and world maps without marks
-    shouldShowNameplateIcons = true, -- an icon on the nameplate of a creature your quests still need
-    nameplateIconSide = "left", -- where on the nameplate: "left", "top" or "right"
-    nameplateIconScale = 1, -- its size
+    shouldShowNameplateIcons = true, -- the nameplate of a creature your quests still need shows what they want of it
+    nameplateLook = "lines", -- how: "lines" (one per objective) or "icons" (one per objective, beside the plate)
+    nameplateLineSide = "bottom", -- where the lines go: "bottom" (under the bar) or "top" (over the name)
+    nameplateIconSide = "left", -- where the icons go: "left", "top", "bottom" or "right"
+    nameplateIconScale = 1, -- their size
+    nameplateScope = "all", -- which plates: "all", "mouse" (your target and the one under the mouse), "target"
+    nameplateMaxWants = 3, -- the most objectives on one plate; the rest as "+2"
+    shouldShowNameplateCounts = true, -- each objective's count (3/7)
+    shouldShowNameplateChances = true, -- each item's drop chance
+    shouldShowNameplateNames = true, -- what each line is, the creature or the item it drops (lines only)
+    shouldColorNameplateQuests = true, -- each in its quest's colour, else gold
+    shouldShowNameplateDetailsInFight = true, -- counts, chances and names in a fight too, else the glyphs alone
+    shouldShowNameplateDone = false, -- objectives already done too, greyed
     shouldAutoAccept = false, -- quests offered are accepted (Shift held: the player answers)
     shouldAutoTurnIn = false, -- ready quests are handed in when there is no reward to choose
     shouldKeepUntracked = false, -- a quest moving on is not tracked by it (the game's way, kept when off): QuestState
@@ -88,7 +98,10 @@ local DEFAULT_SETTINGS = {
     shouldShowDungeonLeadIns = true, -- low-level quests still offered when their chain leads to a dungeon's (or a raid's) quest in range
     shouldShowAnyLeadIns = false, -- ... or to any quest in range (takes in the one above)
     shouldHideBuiltInTracker = true,
+    integrations = {}, -- [integration id] = { isOn = false }: only where the player switched one from its default
+    integrationOrder = {}, -- [kind] = { integration id }: the one the player chose to ask first for that kind
     collapsedZones = {}, -- [zoneId] = true or false; zones the player opened or closed by hand
+    collapsedTrackerSections = {}, -- ["integration:section"] = true; other addons' tracker sections folded by hand
     isTrackerFolded = false, -- the tracker folded away to its title, by its "-" button
     collapsedLogZones = {}, -- the same for the quest log window
     cycledQuestZones = {}, -- [questId] = the zone last shown by clicking a quest's "Also in" line; the map returns to it
@@ -178,8 +191,11 @@ local REFRESH_EVENTS = {
 local SLOW_REFRESH_EVENTS = { GET_ITEM_INFO_RECEIVED = true, QUEST_DATA_LOAD_RESULT = true }
 -- The quest log saying it changed, which most often is a kill or a loot counted: a redraw asked for by nothing
 -- else is a quiet one (Module.refresh), and what follows only which quests there are and where they stand, the
--- maps' marks, may stay as drawn. (A change of the bags redraws only for an item that matters: never quiet.)
-local QUIET_REFRESH_EVENTS = { QUEST_LOG_UPDATE = true }
+-- maps' marks, may stay as drawn. (A change of the bags redraws only for an item that matters: never quiet.) The
+-- watch list's news comes with every kill counted on a tracked quest, not only when what is tracked changes: quiet
+-- too, as what the maps keep is keyed by which quests are tracked (MapPins.getDataKey), so a quest tracked or
+-- untracked still redraws them; loud, it had the minimap choose all its marks again at each kill (145 ms).
+local QUIET_REFRESH_EVENTS = { QUEST_LOG_UPDATE = true, QUEST_WATCH_LIST_CHANGED = true }
 local SLOW_REFRESH_DELAY_SECONDS = 0.5
 
 local REFRESH_DELAY_SECONDS = 0.1
@@ -211,6 +227,21 @@ function ns.isAddOnLoaded(name)
         return C_AddOns.IsAddOnLoaded(name) == true
     end
     return IsAddOnLoaded ~= nil and IsAddOnLoaded(name) == true
+end
+
+---@return string? value A field of an addon's TOC ("Version", "IconTexture"); nil when it has none or is not installed
+function ns.getAddOnField(name, field)
+    local getMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+    if not getMetadata then
+        return nil
+    end
+    local isFine, value = pcall(getMetadata, name, field) -- (the game may refuse a folder it does not have)
+    return isFine and value or nil
+end
+
+---@return string version An addon's version, from its TOC ("?" when it does not say)
+function ns.getAddOnVersion(name)
+    return ns.getAddOnField(name, "Version") or "?"
 end
 
 function ns.print(message)
@@ -436,6 +467,8 @@ end
 --   LANGUAGE_CHANGED    the addon's language changed
 --   QUEST_FACTS_CHANGED what is known of quests changed (one handed in, one the game says it has not)
 --   QUEST_TEXT_CHANGED  a translation addon's quest texts changed (switched on or off, another language)
+--   INTEGRATIONS_CHANGED which integrations are in play changed (one registered, switched, or stopped)
+--   OTHER_ADDON_LOADED  another addon loaded after login (its folder name): a load-on-demand one, or one loaded by hand
 local listeners = {}
 
 function ns.on(message, handler)
@@ -457,17 +490,41 @@ end
 ---Events arrive in bursts, so they share one redraw of everything.
 local queueRefresh
 local refreshCount, countAtLastArrival, isSlowRefreshQueued = 0, 0, false -- redraws so far; the slow lane's state
+---@return string key This character's key in the saved records: its name, its surname, its realm. WoW: Forever
+---characters have surnames, and many share a first name: the game's UnitName answers the surname second (not a
+---realm), and keyed by the first name alone, characters sharing it shared one chronicle (issue #5).
+---@return string oldKey The key before: the first name and the realm
+local function getCharacterKey()
+    local getName = UnitNameUnmodified or UnitName
+    local name, surname
+    if getName then
+        name, surname = getName("player")
+    end
+    name = name or "?"
+    local oldKey = name .. "-" .. (GetRealmName and GetRealmName() or "?")
+    if type(surname) ~= "string" or surname == "" then
+        return oldKey, oldKey
+    end
+    return name .. "-" .. surname .. "-" .. (GetRealmName and GetRealmName() or "?"), oldKey
+end
+
 ---@return table records The part of a saved setting that belongs to this character, created on first use: for
 ---what differs between characters (kills counted, quests givers offered)
 function ns.getCharacterRecords(settingKey)
-    local key = (UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
+    local key, oldKey = getCharacterKey()
     -- (a damaged saved file may hold something else there: started afresh)
     if type(ns.settings[settingKey]) ~= "table" then
         ns.settings[settingKey] = {}
     end
     local records = ns.settings[settingKey]
     if type(records[key]) ~= "table" then
-        records[key] = {}
+        -- Kept under the first name alone before surnames counted: the first character of that name to log in takes
+        -- it (records of several characters kept as one cannot be told apart again); the others start afresh
+        if key ~= oldKey and type(records[oldKey]) == "table" then
+            records[key], records[oldKey] = records[oldKey], nil
+        else
+            records[key] = {}
+        end
     end
     return records[key]
 end
@@ -602,6 +659,7 @@ end
 
 local function handlePlayerLogin()
     isLoggedIn = true
+    ns.isLoggedIn = true -- (for the modules: what is drawn exists from now on)
     if not ns.Database.isAvailable() then
         ns.print(ns.L("QuestieDB is not loaded, so quests cannot be grouped by location."))
     end
@@ -652,32 +710,41 @@ local LOG_CHANGE_EVENTS = {
     QUEST_WATCH_LIST_CHANGED = true,
 }
 
+---An addon loaded: OneMoreQuest itself (its settings read, its modules' events registered), the world map after login
+---(what is built on it built now), or another after login (told: its integration may come into play).
+local function handleAddOnLoaded(name)
+    if name == addonName then
+        -- A saved file that still cannot be read leaves the addon running on the defaults this session (the file
+        -- itself left as it is), rather than not loading at all
+        if not callSafely(function()
+            OneMoreQuestDB = ns.loadSettings(OneMoreQuestDB)
+        end) then
+            ns.loadSettings(nil)
+        end
+        registerModuleEvents()
+        return
+    end
+    if not isLoggedIn then
+        return
+    end
+    if name == "Blizzard_WorldMap" then
+        Timing.startOpening() -- the game loads it as it first opens
+        for _, module in ipairs(modules) do
+            if module.needsWorldMap and module.create then
+                Timing.measure("building " .. module.name, callSafely, module.create)
+            end
+        end
+    end
+    ns.emit("OTHER_ADDON_LOADED", name)
+end
+
 local function handleEvent(_, event, ...)
     ns.noteActivity(event)
     if LOG_CHANGE_EVENTS[event] and ns.QuestState and ns.QuestState.forgetFrame then
         ns.QuestState.forgetFrame()
     end
     if event == "ADDON_LOADED" then
-        if ... == addonName then
-            -- A saved file that still cannot be read leaves the addon running on the defaults this session (the file
-            -- itself left as it is), rather than not loading at all
-            if
-                not callSafely(function()
-                    OneMoreQuestDB = ns.loadSettings(OneMoreQuestDB)
-                end)
-            then
-                ns.loadSettings(nil)
-            end
-            registerModuleEvents()
-        elseif ... == "Blizzard_WorldMap" and isLoggedIn then
-            -- The world map loaded after login: what is built on it is built now
-            Timing.startOpening() -- the game loads it as it first opens
-            for _, module in ipairs(modules) do
-                if module.needsWorldMap and module.create then
-                    Timing.measure("building " .. module.name, callSafely, module.create)
-                end
-            end
-        end
+        handleAddOnLoaded(...)
         return
     elseif event == "PLAYER_LOGIN" then
         handlePlayerLogin()
@@ -739,6 +806,7 @@ end
 local function resetPositions()
     ns.settings.position = nil
     ns.settings.collapsedZones = {}
+    ns.settings.collapsedTrackerSections = {}
     ns.Tracker.resetPosition()
     ns.Tracker.queueRefresh()
     ns.MapDock.resetMapSpot() -- (the map, if it was moved by the quest window: back where the game puts it)

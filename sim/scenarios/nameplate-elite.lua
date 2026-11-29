@@ -7,7 +7,7 @@
 G.SetCVar("nameplateShowEnemies", "1")
 setProfile({ level = 37, race = "Orc", class = "WARRIOR" })
 local addon = require("addons").byName["onemorequest"].private
-local GAP = 3 -- (UI/Nameplates.lua: between the icon's glow and what it stands beside)
+local GAP = 4 -- (UI/NameplateParts.lua: between the icon's glow and what it stands beside)
 local MEASURES = { "GetLeft", "GetRight", "GetTop", "GetBottom", "GetRect", "GetSize", "GetWidth", "GetHeight" }
 
 local function refuseMeasuring(region, isRefused)
@@ -49,7 +49,7 @@ local function readPlate(name)
                 local factor = region:GetEffectiveScale() / frameScale
                 return region:GetLeft() * factor, region:GetRight() * factor
             end
-            local mark = plate.oneMoreQuestMark
+            local mark = plate.oneMoreQuestParts.marks[1]
             local _, markRight = edges(mark)
             return {
                 isMarkShown = mark:IsShown(),
@@ -73,6 +73,7 @@ spawn(2254, { distance = 12, bearing = 0 })
 spawn(boarId, { distance = 12, bearing = 180 })
 wait(0.5)
 
+addon.settings.nameplateLook = "icons" -- (the icons look: one beside the plate for its one quest)
 for _, iconScale in ipairs({ 1, 2 }) do
     refuseOnPlates(true)
     addon.settings.nameplateIconScale = iconScale
@@ -109,4 +110,5 @@ for _, iconScale in ipairs({ 1, 2 }) do
     end
 end
 addon.settings.nameplateIconScale = 1
+addon.settings.nameplateLook = "lines"
 addon.Nameplates.refresh()

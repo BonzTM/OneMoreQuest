@@ -1,61 +1,88 @@
 local _, ns = ...
 
--- What creatures drop, read from the loot tables that the Tnny's Mob Loot addon ships as globals when it is
--- installed. OneMoreQuest bundles no loot data of its own.
---   TnnysMobLoot_Forever.npc[npcId] = { "name", "itemId:percent:drops:kills,..." }   (recorded Forever kills)
---   TnnysMobLoot_Starter.npc[npcId] = { "itemId:percent[:q],...", skinning, worldDrops, "Name", ... }   (Classic estimates)
+-- What creatures drop, from a loot addon's tables (Tnny's Mob Loot's: Integrations, TnnysMobLoot.lua). OneMoreQuest
+-- bundles no loot data of its own.
 local Loot = {}
 ns.Loot = Loot
 
-local MIN_FOREVER_KILLS = 20 -- fewer recorded kills than this say too little; the Classic estimate is used
+-- What creatures drop comes from integrations (Integrations.lua) of the kind "lootRates": Tnny's Mob Loot's tables,
+-- or another addon's, asked in order. What was read is kept until they change.
+---@class LootRatesProvider
+---@field getMobLoot fun(npcId: number, npcName: string?): { drops: table<number, { chance: number, isQuestOnly: boolean }>, source: string, kills: number? }?
+---What the creature drops, with each item's chance; nil when it knows nothing of it
 
 local lootByNpcId = {}
 
----@return boolean hasData A loot table is installed
+---Forgets what was read, for when the loot tables may have changed.
+function Loot.reset()
+    lootByNpcId = {}
+end
+
+local MAX_OUTSIDE_DROPS = 200 -- items one creature's answer from another addon may list
+local MAX_ITEM_ID = 2 ^ 31 - 1 -- (the game's item ids: whole numbers below it; another is asked of the game as none)
+
+---@return boolean isDrop One item of another addon's answer, in the shape read here: a chance from 0 to 1
+local function isOutsideDrop(itemId, drop)
+    return type(itemId) == "number"
+        and itemId > 0
+        and itemId <= MAX_ITEM_ID
+        and itemId % 1 == 0
+        and type(drop) == "table"
+        and type(drop.chance) == "number"
+        and drop.chance >= 0
+        and drop.chance <= 1
+end
+
+---@return table? loot Another addon's answer (through the public API) copied in the shape read here; nil when it is
+---not one, or lists no drop
+local function cleanOutsideLoot(loot)
+    if type(loot) ~= "table" or type(loot.drops) ~= "table" then
+        return nil
+    end
+    local drops, count = {}, 0
+    for itemId, drop in pairs(loot.drops) do
+        if count >= MAX_OUTSIDE_DROPS then
+            break -- (a huge table is not walked to its end)
+        end
+        if isOutsideDrop(itemId, drop) then
+            drops[itemId] = { chance = drop.chance, isQuestOnly = drop.isQuestOnly == true }
+            count = count + 1
+        end
+    end
+    if count == 0 then
+        return nil
+    end
+    local isKillCount = type(loot.kills) == "number" and loot.kills >= 0 and loot.kills < 1e9 -- (not NaN, not inf)
+    local kills = isKillCount and math.floor(loot.kills) or nil
+    return { drops = drops, source = ns.Integrations.cleanText(loot.source, 16) or "outside", kills = kills }
+end
+
+ns.Integrations.defineKind("lootRates", {
+    policy = "chain",
+    label = "Drop rates",
+    required = { "getMobLoot" },
+    -- (what a kill is worth is worked out from drop rates too: Profit.reset forgets those and the loot read)
+    onChange = function()
+        ns.Profit.reset()
+    end,
+    outside = { getMobLoot = { answer = cleanOutsideLoot } },
+})
+
+---@return boolean hasData A loot table is installed (an integration of the kind is in play)
 function Loot.hasData()
-    return TnnysMobLoot_Forever ~= nil or TnnysMobLoot_Starter ~= nil
+    return #ns.Integrations.getActive("lootRates") > 0
 end
 
-local function getForeverLoot(npcId)
-    local raw = TnnysMobLoot_Forever and TnnysMobLoot_Forever.npc and TnnysMobLoot_Forever.npc[npcId]
-    if not raw then
-        return nil
-    end
-    local drops, maxKills = {}, 0
-    for part in (raw[2] or ""):gmatch("[^,]+") do
-        local itemId, percent, _, kills = part:match("^(%d+):([%d%.]+):(%d+):(%d+)$")
-        if itemId then
-            drops[tonumber(itemId)] = { chance = tonumber(percent) / 100, isQuestOnly = false }
-            maxKills = math.max(maxKills, tonumber(kills))
+---@return table? loot A provider's answer, when it is the shape asked for
+local function askLoot(npcId)
+    local npcName = ns.Database.getNpcField(npcId, "name")
+    for _, provider in ipairs(ns.Integrations.getActive("lootRates")) do
+        local loot = ns.Integrations.call(provider, "getMobLoot", npcId, npcName)
+        if type(loot) == "table" and type(loot.drops) == "table" then
+            return loot
         end
     end
-    if maxKills < MIN_FOREVER_KILLS or not next(drops) then
-        return nil
-    end
-    return { drops = drops, source = "forever", kills = maxKills }
-end
-
----The Classic entry counts only when its name agrees with the creature's, so a creature Forever renumbered
----never gets another one's loot.
-local function getClassicLoot(npcId, npcName)
-    local raw = TnnysMobLoot_Starter and TnnysMobLoot_Starter.npc and TnnysMobLoot_Starter.npc[npcId]
-    if not raw then
-        return nil
-    end
-    if npcName and raw[4] and raw[4]:lower() ~= npcName:lower() then
-        return nil
-    end
-    local drops = {}
-    for part in (raw[1] or ""):gmatch("[^,]+") do
-        local itemId, percent, questFlag = part:match("^(%d+):([%d%.]+):?(q?)$")
-        if itemId then
-            drops[tonumber(itemId)] = { chance = tonumber(percent) / 100, isQuestOnly = questFlag == "q" }
-        end
-    end
-    if not next(drops) then
-        return nil
-    end
-    return { drops = drops, source = "classic" }
+    return nil
 end
 
 ---@return { drops: table<number, { chance: number, isQuestOnly: boolean }>, source: string, kills: number? }? loot
@@ -63,13 +90,8 @@ end
 function Loot.getMobLoot(npcId)
     local loot = lootByNpcId[npcId]
     if loot == nil then
-        loot = getForeverLoot(npcId) or getClassicLoot(npcId, ns.Database.getNpcField(npcId, "name")) or false
+        loot = askLoot(npcId) or false
         lootByNpcId[npcId] = loot
     end
     return loot or nil
-end
-
----Forgets what was read, for when the loot tables may have changed.
-function Loot.reset()
-    lootByNpcId = {}
 end

@@ -70,6 +70,9 @@ files["addons/OneMoreQuest/**"] = {
         "StaticPopupDialogs",
         "SLASH_ONEMOREQUEST1",
         "SLASH_ONEMOREQUEST2",
+        -- The public API (Core/PublicAPI.lua), and the list an addon loaded before it registers through
+        "OneMoreQuestAPI",
+        "OneMoreQuestPending",
     },
 }
 -- A function of the addon a reader can hold in their head (CLAUDE.md, Style): over this, split it into named steps.
@@ -80,8 +83,11 @@ files["addons/OneMoreQuest/**"].max_cyclomatic_complexity = 25
 for _, folder in ipairs({ "Log", "Map/Marks" }) do
     files["addons/OneMoreQuest/" .. folder .. "/**"] = { ignore = { "211/^%u%l", "211/addonName" } }
 end
+-- The public API's example addon (docs/API.md) calls the API
+-- (an example puts its start on OneMoreQuest's waiting list, which it may make)
+files["tools/examples/**"] = { read_globals = { "OneMoreQuestAPI" }, globals = { "OneMoreQuestPending" } }
 -- (MapUtils' own table of tabs, which OneMoreQuest adds its tab to)
-files["addons/OneMoreQuest/Compatibility/MapUtils.lua"] = { globals = { "_G" } }
+files["addons/OneMoreQuest/Integrations/MapUtils.lua"] = { globals = { "_G" } }
 
 -- The unit tests run outside the game on a fake one (tests/FakeGame.lua), which sets the game's globals up itself;
 -- a helper's several answers are read one at a time

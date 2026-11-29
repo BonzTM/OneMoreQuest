@@ -620,7 +620,7 @@ end)
 
 ---A quest provider for the tests: a dungeon of its own and the fields it knows for quest 501
 local function addTestProvider(ns, dungeonName)
-    ns.Database.registerProvider({
+    local provider = {
         name = "Test",
         order = 20,
         getQuestField = function(questId, field)
@@ -639,7 +639,8 @@ local function addTestProvider(ns, dungeonName)
         getDungeons = function()
             return { { name = dungeonName, entrances = { { zoneId = 85, x = 40, y = 50 } }, isLearned = true } }
         end,
-    })
+    }
+    ns.Integrations.register({ id = "Test", label = "Test", providers = { questData = provider } })
 end
 
 test("quest providers: each field trickles down to the first provider that knows it", function()

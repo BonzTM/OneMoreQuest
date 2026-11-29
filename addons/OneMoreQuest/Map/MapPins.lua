@@ -778,6 +778,7 @@ function MapPins.create()
         return
     end
     isCreated = true
+    ns.MapMarks.warmUp() -- (its marks made ahead, before the first opening)
     hooksecurefunc(WorldMapFrame, "OnMapChanged", function()
         ns.Timing.measure("map changed", function()
             ns.Log.handleMapChanged(WorldMapFrame:GetMapID())

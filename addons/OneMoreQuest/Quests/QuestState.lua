@@ -250,6 +250,21 @@ function QuestState.getQuest(questId)
     }
 end
 
+---@param quest table A quest as read (QuestState.getQuest)
+---@return string key How far it has got: done, failed, and each objective's count of how many and whether it is
+---finished. What a kill or a loot counted changes: what is worked out from a quest's progress (its entry, its worth)
+---is kept while it stands.
+function QuestState.getProgressKey(quest)
+    local parts = { quest.isComplete and "c" or "o", QuestState.isFailed(quest.questId) and "f" or "" }
+    for _, objective in ipairs(quest.objectives or {}) do
+        parts[#parts + 1] = tostring(objective.fulfilled)
+            .. "/"
+            .. tostring(objective.required)
+            .. (objective.isFinished and "+" or "-")
+    end
+    return table.concat(parts, ":")
+end
+
 ---The words of quests changed (the language, a translation arrived): read again at the next asking.
 function QuestState.forgetQuestReads()
     questReads = {}

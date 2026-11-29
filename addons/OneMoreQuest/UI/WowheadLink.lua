@@ -171,7 +171,10 @@ end
 
 ---Adds "Wowhead link" to a quest's menu (the game's menu, as the quest list and the tracker open it).
 function WowheadLink.addMenuItem(root, questId)
-    root:CreateButton(ns.L("Wowhead link"), function()
-        WowheadLink.show(questId)
-    end)
+    ns.Widgets.setMenuIcon(
+        root:CreateButton(ns.L("Wowhead link"), function()
+            WowheadLink.show(questId)
+        end),
+        "wowhead"
+    )
 end

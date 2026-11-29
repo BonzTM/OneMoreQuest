@@ -2,6 +2,35 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.17.0
+
+**New**
+
+- Nameplates show every quest that wants the creature, not just one: a short line under the bar for each objective, its glyph in its quest's colour, how many you have of how many, the item's drop chance and what it is. Or, if you prefer, an icon beside the plate for each, its count under it. All of it is yours to choose, in a settings page of its own (Settings, Nameplates): the look, above or below the plate (icons also left or right of it), every plate or only your target and the creature under the mouse, or your target alone, how many objectives at most (the rest as "+2"), the size, counts, drop chances, names, quest colours, details in a fight, and objectives already done.
+- Other addons can now work with OneMoreQuest on their own: give it quest texts in another language, a narration, auction prices, drop rates, a waypoint arrow or a quest history for your chronicle, say that they announce quest news to your group themselves or keep the map where you put it; read your quest log as OneMoreQuest shows it, what a creature is wanted for and where a quest leads; open a quest, put it in focus, show it on the map or put a waypoint on it; and hear when your quests, your tracked quests or your focus change. Each one shows in Settings, Integrations, marked as its own or a bridge, with its own switch; where an addon brings its own, OneMoreQuest's built-in one for it steps aside. OneMoreQuest's own integrations (Azeroth česky, WoWF.cz, Spoken, Auctionator, Tnny's Mob Loot, TomTom) go through the same door. For addon authors: docs/API.md on GitHub.
+- A nameplate addon that draws plates of its own can now tell OneMoreQuest where its plates are, so a quest creature's lines and icons show on its plate rather than on the game's hidden one. EllesmereUI's nameplates work so from the start: OneMoreQuest's lines and icons stand on its plates. And an addon can now add its own things to the tracker, under your quests: a crafting addon's reagents still to gather, each with how many you have of how many and its icon, under a heading you fold with a click, as a zone's. Other addons can also put their own buttons and icons in the tracker's rows, such as a button beside a quest's title that targets a creature it wants: each gets room of its own after the title, before OneMoreQuest's own marks, and the title shortens to make way.
+
+**Changed**
+
+- A quest's right-click menu, in the tracker and the quest log, now has a picture before every action, the game's own (a map pin for the waypoint, a book for the quest log, a red cross for Abandon...), and its actions come in groups split by lines: following the quest, looking it up, sharing it, letting it go. A zone's menu has them too.
+- The Rewards under a quest's page rim each item in its quality's colour, as the game's own item buttons do: green, blue, purple from Uncommon up.
+- The items to choose between are headed "Choose one" after the experience and money too: "or one of" read as if you got the experience or an item.
+- The About page's "Works with" lists Questie's party messages too: groups mixing OneMoreQuest and Questie players see one another's quest counts.
+- A new settings page, Integrations: every other addon OneMoreQuest works with, under headings by what it gives, each with its own icon, what it brings, what it gives (quest texts, narration, auction prices, drop rates, the waypoint arrow...), whether it works now in green, grey or red, and a switch to turn OneMoreQuest's use of it off. Buttons along the top show them all, or only those on or off. Those whose addon you haven't enabled wait in a folder of their own at the bottom, off; enable the addon and its integration switches on by itself. One that keeps failing is stopped for the session and says so; switch it on to try again. Where two give the same (two translation addons narrating, two price addons), Change picks which is asked first. The At a glance page says how many are on and off, and opens it.
+- A translation addon switched on in Integrations works at once, without a reload.
+- An addon you enable on demand, or one that is ready only some time after login, comes into play as it does: its narration, its tracker lines, its prices are there without a reload. One that isn't in use says why: Leatrix Maps with its map not unlocked, Spoken without Spoken Quests, Questie's party messages while Questie itself runs.
+
+**Fixed**
+
+- A kill or a loot that counts no longer stutters: the minimap kept its marks only for the quest log's own news, and redrew all of them for the game's word that a tracked quest moved on, which comes with every kill (a tenth of a second and more). The quest window beside the map, too, now works out again only the quest that moved, not your whole log.
+- Handing in a quest no longer stutters: the minimap fitted its quest areas round their spawns again at every such change, a tenth of a second and more; it now keeps them.
+- The first opening of the map stutters less: the map's marks are made a few at a time after logging in, while you stand still out of a fight, rather than all at once as the map first opens.
+- Characters sharing a first name each keep their own chronicle, kill counts, spoiler choice and what they learned of quests: WoW: Forever's characters have surnames, and OneMoreQuest told them apart by the first name alone. What they had kept together goes to the first of them to log in; the others start afresh, as it can't be split again.
+- Switching Spoken Places off in Integrations gives Spoken its story and tab back at once; they kept being moved beside the quest window.
+- Questie's party messages switched on in the middle of a session hear Questie players at once, not after a reload.
+- A kill's worth follows a price or drop-rate addon being switched on or off; it kept the old prices until you changed a setting.
+- "Asked first" for narration lists only those in your language: an English and a Czech narration never answer for each other. With three addons giving the same, Change gives each its turn first.
+
 ## 0.16.2
 
 **New**

@@ -963,6 +963,66 @@ test("a nameplate shows a kill over a drop, and nothing for a creature no quest 
     expectEqual(ns.Nameplates.getKind(3), nil, "nothing wanted")
     ns.UnitTooltip.compose = saved
 end)
+
+test(
+    "a nameplate's lines: each objective still to do first, with its count, chance and on your target its name",
+    function()
+        local ns = createAddon()
+        local saved = ns.UnitTooltip.compose
+        ns.UnitTooltip.compose = function()
+            return {
+                {
+                    questId = 10,
+                    lines = {
+                        { kind = "loot", label = "Beak", fulfilled = 7, required = 7, chance = 0.25, isDone = true },
+                        { kind = "loot", label = "Meat", fulfilled = 1, required = 5, chance = 0.4, isDone = false },
+                    },
+                },
+                { questId = 20, lines = { { kind = "kill", label = "Strider slain", fulfilled = 2, required = 8 } } },
+            }
+        end
+        local wants = ns.Nameplates.getWants(1)
+        expectEqual(#wants, 3, "every objective it counts for")
+        expectEqual(
+            wants[1].label .. "," .. wants[2].label .. "," .. wants[3].label,
+            "Meat,Strider slain,Beak",
+            "done last"
+        )
+        local Lines = ns.NameplateLines
+        local options = { isDetailed = true, isCountShown = true, isChanceShown = true, isColored = false }
+        local cells = Lines.composeCells(wants[1], options)
+        expectEqual(cells.count .. " " .. cells.chance, "1/5 40%", "count and chance, each a cell of its own")
+        expectEqual(cells.name, "", "no name off your target")
+        options.areNamesShown = true
+        expectEqual(Lines.composeCells(wants[1], options).name, "Meat", "named on it")
+        local kill = Lines.composeCells(wants[2], options)
+        expectEqual(kill.count .. "|" .. kill.chance, "2/8|", "a kill: a count and no chance")
+        options.isDetailed = false
+        cells = Lines.composeCells(wants[1], options)
+        expectEqual(cells.count .. cells.chance .. cells.name, "", "in a fight: the glyph alone")
+        options.isDetailed, options.isCountShown, options.isChanceShown = true, false, false
+        cells = Lines.composeCells(wants[1], options)
+        expectEqual(cells.count .. cells.chance, "", "counts and chances off")
+        ns.UnitTooltip.compose = saved
+    end
+)
+
+test("a nameplate's rows mix chances of every width and none: each column as wide as its widest", function()
+    local ns = createAddon()
+    local Lines = ns.NameplateLines
+    local options = { isDetailed = true, isCountShown = true, isChanceShown = true, isColored = false }
+    local rows = {
+        Lines.composeCells({ kind = "kill", label = "Raider", fulfilled = 2, required = 8 }, options),
+        Lines.composeCells({ kind = "loot", label = "Scale", fulfilled = 3, required = 12, chance = 0.25 }, options),
+        Lines.composeCells({ kind = "loot", label = "Pearl", fulfilled = 0, required = 3, chance = 0.004 }, options),
+    }
+    expectEqual(rows[3].chance, "0.4%", "a rare drop's chance")
+    -- (the fake game measures a text by its length: a column is as wide as its longest text)
+    local widths = Lines.measureColumns(rows, 3)
+    expectEqual(widths.count > 0 and widths.chance > 0, true, "both columns take room")
+    local killOnly = Lines.measureColumns({ rows[1] }, 1)
+    expectEqual(killOnly.chance, 0, "no row with a chance: its column takes none")
+end)
 test("a quest shown straight away in its dialog is accepted, unless it is grey", function()
     local ns, state = createAddon()
     ns.settings.shouldAutoAccept = true
@@ -1081,4 +1141,31 @@ test("a quest made ready while the tracker is folded still rings", function()
     ns.Tracker.refresh()
     expectEqual(played, 1, "once")
     PlaySound, SOUNDKIT = savedPlay, savedKit
+end)
+
+test("a kill counted keeps every other quest's entry and worth; the quest that moved is worked out again", function()
+    local ns, state = createAddon()
+    setQuest(state, 301, false, { killObjective(1, 5) })
+    setQuest(state, 302, false, { killObjective(0, 3) })
+    ns.frameNumber = 1 -- (entries and reads are kept only while frames run)
+    local player = ns.Model.getPlayer()
+    local first301, first302 = ns.Model.composeEntry(301, player), ns.Model.composeEntry(302, player)
+    local worth302 = ns.Profit.get(302)
+    -- A kill on 301: the game's news, then the quiet redraw's forgetting
+    state.questLog[301].objectives = { killObjective(2, 5) }
+    ns.QuestState.forgetFrame()
+    ns.Model.forgetEntries(true)
+    ns.Profit.invalidate(true)
+    local after301, after302 = ns.Model.composeEntry(301, player), ns.Model.composeEntry(302, player)
+    expectEqual(after302 == first302, true, "the other quest's entry kept")
+    expectEqual(
+        after301 ~= first301 and after301.objectives[1].fulfilled == 2,
+        true,
+        "the one that moved composed anew"
+    )
+    expectEqual(ns.Profit.get(302) == worth302, true, "the other quest's worth kept")
+    -- Anything else (the bags, the zone, a quest taken): every entry composed anew
+    ns.Model.forgetEntries()
+    expectEqual(ns.Model.composeEntry(302, player) ~= first302, true, "a loud redraw forgets them all")
+    ns.frameNumber = 0
 end)

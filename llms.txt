@@ -1,0 +1,25 @@
+# OneMoreQuest
+
+> OneMoreQuest is a quest addon for WoW: Forever (client 1.60.1, interface 16001, Lua 5.1): a quest log beside the
+> map, a tracker grouped by zone, quest areas and marks on the map, minimap and nameplates. Other addons work with it
+> through a public, versioned Lua API: they register integrations (prices, drop rates, quest texts, narration, a
+> waypoint arrow, nameplates, tracker lines and buttons, a quest history) and read or drive its quests.
+
+To write an addon that integrates with OneMoreQuest, read the agents' contract first; it holds every rule, type and
+limit, and how to check the result. The guide has the explanations and longer examples.
+
+## Integrating
+
+- [The API for AI coding agents](https://raw.githubusercontent.com/Vidlec/OneMoreQuest/main/docs/API-agents.md): the contract, rules, limits, common mistakes, checks
+- [The API guide](https://raw.githubusercontent.com/Vidlec/OneMoreQuest/main/docs/API.md): quick start, every kind explained, testing, a checklist, bridges
+- [A working example addon](https://github.com/Vidlec/OneMoreQuest/tree/main/tools/examples/OneMoreQuest_Example): a prices provider and a focus listener
+
+## Source
+
+- [The public interface](https://raw.githubusercontent.com/Vidlec/OneMoreQuest/main/addons/OneMoreQuest/Core/PublicAPI.lua): what the API does, the source of truth
+- [OneMoreQuest's own integrations](https://github.com/Vidlec/OneMoreQuest/tree/main/addons/OneMoreQuest/Integrations): real examples of every kind, one file each
+
+## Optional
+
+- [What OneMoreQuest does, for players](https://raw.githubusercontent.com/Vidlec/OneMoreQuest/main/addons/OneMoreQuest/README.md)
+- [Changelog](https://raw.githubusercontent.com/Vidlec/OneMoreQuest/main/addons/OneMoreQuest/CHANGELOG.md)

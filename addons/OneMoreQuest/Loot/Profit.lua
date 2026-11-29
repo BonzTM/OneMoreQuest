@@ -212,7 +212,10 @@ function Profit.get(questId)
     end
     local profit = Profit.compose(questId)
     if not profit.isPending then
-        cachedProfits[questId] = { profit = profit, time = now }
+        local progressKey = ns.QuestState.isInLog(questId)
+                and ns.QuestState.getProgressKey(ns.QuestState.getQuest(questId))
+            or nil
+        cachedProfits[questId] = { profit = profit, time = now, progressKey = progressKey }
     end
     return profit
 end
@@ -250,8 +253,22 @@ function Profit.format(profit, color)
 end
 
 ---Forgets remembered estimates, for when a quest's progress changed.
-function Profit.invalidate()
-    cachedProfits = {}
+---@param isQuiet boolean? Nothing but the quest log's own news asked for the redraw (a kill or a loot counted): only
+---the log's quests that got further are worked out again, the others' worth kept (a kill changes one quest's; one to
+---pick up changes with none: a quest taken or handed in is a loud redraw, which forgets them all)
+function Profit.invalidate(isQuiet)
+    if isQuiet ~= true then
+        cachedProfits = {}
+        return
+    end
+    for questId, cached in pairs(cachedProfits) do
+        local isInLog = ns.QuestState.isInLog(questId)
+        local isStill = cached.progressKey == nil and not isInLog
+            or isInLog and cached.progressKey == ns.QuestState.getProgressKey(ns.QuestState.getQuest(questId))
+        if not isStill then
+            cachedProfits[questId] = nil
+        end
+    end
 end
 
 ---Forgets worked-out values too, for when prices or loot tables may have changed.

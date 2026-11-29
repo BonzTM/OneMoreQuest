@@ -234,12 +234,19 @@ function Chronicle.readAsEntry(record)
 end
 
 -- OneMoreQuest's own chronicle, the most trusted history: its entries are the history's, others only fill in
-ns.History.registerProvider({
-    name = "OneMoreQuest",
-    order = 10,
-    getCompletions = function()
-        return getBook().entries
-    end,
+ns.Integrations.register({
+    id = "OneMoreQuest:Chronicle",
+    label = "Chronicle",
+    isInternal = true,
+    providers = {
+        history = {
+            name = "OneMoreQuest",
+            order = 10,
+            getCompletions = function()
+                return getBook().entries
+            end,
+        },
+    },
 })
 
 ---@return table[] entries Every quest handed in with a date, from every history (History): the chronicle's own, an

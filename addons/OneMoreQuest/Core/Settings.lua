@@ -190,6 +190,26 @@ local function isSettingOn(key)
     end
 end
 
+---@return function isAvailable The nameplates show quests, in this look (or either, without one)
+local function isNameplateLook(look)
+    return function()
+        return ns.settings.shouldShowNameplateIcons == true
+            and (look == nil or (ns.settings.nameplateLook == "icons") == (look == "icons"))
+    end
+end
+
+---@return function isHidden The other look is chosen: an option of this look's alone has no meaning, and is left out
+local function isOtherNameplateLook(look)
+    return function()
+        return (ns.settings.nameplateLook == "icons") ~= (look == "icons")
+    end
+end
+
+---A switch of the nameplates', there while they show quests (in a look, when it is that look's alone).
+local function nameplateSwitch(key, label, note, look)
+    return { key = key, label = label, note = note, isAvailable = isNameplateLook(look) }
+end
+
 -- The colours a kind of quest's "!" and "?" may take (MapMarks.dressQuestIcon), each tile showing both
 local function iconColourOption(kind, label, note)
     return {
@@ -1167,34 +1187,140 @@ SettingsPage.SECTIONS = {
         },
     },
     {
-        title = "Kills and profit",
-        subtitle = "What creatures give your quests, and what a quest is worth.",
-        icon = ICONS .. "INV_Misc_Coin_01",
+        title = "Nameplates",
+        subtitle = "What your quests want of a creature, on its nameplate.",
+        icon = ICONS .. "Ability_Hunter_MarkedForDeath",
         preview = "nameplate",
         groups = {
             {
-                title = "Creatures",
+                title = "Look and place",
                 options = {
                     {
                         key = "shouldShowNameplateIcons",
-                        label = "Quest icons on nameplates",
-                        note = "A sword over a creature your quests still need killed, a sack over one that drops what they still need.",
+                        label = "Quests on nameplates",
+                        note = "A creature your quests still need shows what they want of it: a sword for a kill, a sack for an item it drops.",
+                    },
+                    {
+                        choiceKey = "nameplateLook",
+                        label = "Look",
+                        isAvailable = isNameplateLook(),
+                        choices = {
+                            { value = "lines", label = "Lines", note = "A short line for each objective." },
+                            {
+                                value = "icons",
+                                label = "Icons",
+                                note = "An icon for each objective, around the plate.",
+                            },
+                        },
+                    },
+                    -- (each look its own places: only the chosen look's show)
+                    {
+                        choiceKey = "nameplateLineSide",
+                        label = "Where on the nameplate",
+                        isAvailable = isNameplateLook("lines"),
+                        isHidden = isOtherNameplateLook("lines"),
+                        choices = {
+                            { value = "top", label = "Above", note = "Over the name." },
+                            { value = "bottom", label = "Below", note = "Under the bar." },
+                        },
                     },
                     {
                         choiceKey = "nameplateIconSide",
                         label = "Where on the nameplate",
-                        isAvailable = isSettingOn("shouldShowNameplateIcons"),
+                        isAvailable = isNameplateLook("icons"),
+                        isHidden = isOtherNameplateLook("icons"),
                         choices = {
                             { value = "left", label = "Left", note = "Before the name and the bar." },
                             { value = "top", label = "Above", note = "Over the name." },
+                            { value = "bottom", label = "Below", note = "Under the bar." },
                             { value = "right", label = "Right", note = "After the bar." },
                         },
                     },
                     (function()
                         local option = sizeOption("nameplateIconScale", "Size on the nameplate", nil, 0.5, 2)
-                        option.isAvailable = isSettingOn("shouldShowNameplateIcons")
+                        option.isAvailable = isNameplateLook()
                         return option
                     end)(),
+                },
+            },
+            {
+                title = "Which and how many",
+                options = {
+                    {
+                        choiceKey = "nameplateScope",
+                        label = "Which nameplates",
+                        isAvailable = isNameplateLook(),
+                        choices = {
+                            { value = "all", label = "All", note = "Every creature your quests need." },
+                            {
+                                value = "mouse",
+                                label = "Target and mouse",
+                                note = "Your target, and the creature under the mouse.",
+                            },
+                            { value = "target", label = "Target", note = "Your target alone." },
+                        },
+                    },
+                    {
+                        stepKey = "nameplateMaxWants",
+                        label = "Objectives on one nameplate",
+                        note = "The rest are counted: +2.",
+                        min = 1,
+                        max = 6,
+                        step = 1,
+                        default = 3,
+                        format = function(value)
+                            return tostring(value)
+                        end,
+                        isAvailable = isNameplateLook(),
+                    },
+                    nameplateSwitch(
+                        "shouldShowNameplateDone",
+                        "Done objectives too",
+                        "Greyed, after the ones still to do."
+                    ),
+                },
+            },
+            {
+                title = "What they show",
+                options = {
+                    nameplateSwitch("shouldShowNameplateCounts", "Counts", "How many you have of how many: 3/7."),
+                    nameplateSwitch(
+                        "shouldShowNameplateChances",
+                        "Drop chances",
+                        "How often the creature drops the item."
+                    ),
+                    (function()
+                        local option = nameplateSwitch(
+                            "shouldShowNameplateNames",
+                            "Names",
+                            "Each line says what it is: the creature, or the item it drops.",
+                            "lines"
+                        )
+                        option.isHidden = isOtherNameplateLook("lines") -- (icons name nothing)
+                        return option
+                    end)(),
+                    nameplateSwitch(
+                        "shouldColorNameplateQuests",
+                        "Quest colours",
+                        "Each objective in its quest's colour, as on the map; off, all in gold."
+                    ),
+                    nameplateSwitch(
+                        "shouldShowNameplateDetailsInFight",
+                        "Details in a fight",
+                        "Counts, chances and names in a fight too; off, the icons alone."
+                    ),
+                },
+            },
+        },
+    },
+    {
+        title = "Kills and profit",
+        subtitle = "What creatures give your quests, and what a quest is worth.",
+        icon = ICONS .. "INV_Misc_Coin_01",
+        groups = {
+            {
+                title = "Creatures",
+                options = {
                     {
                         key = "shouldShowUnitQuests",
                         label = "Quest drops on their tooltips",
@@ -1224,6 +1350,13 @@ SettingsPage.SECTIONS = {
                 },
             },
         },
+    },
+    {
+        title = "Integrations",
+        subtitle = "Other addons OneMoreQuest works with. Switch any off; the rest carry on.",
+        icon = ICONS .. "Trade_Engineering",
+        -- (drawn by its own page, Log/SettingsIntegrations.lua: the switches are the registry's, Integrations.lua)
+        kind = "integrations",
     },
     {
         title = "About",
@@ -1285,7 +1418,7 @@ end
 ---Flips a switch: its setting, or all its settings together, and carries the change out.
 function SettingsPage.toggle(option)
     local isOn = not SettingsPage.isOn(option)
-    for _, key in ipairs(option.keys or { option.key }) do
+    for _, key in ipairs(option.keys or (option.key and { option.key }) or {}) do
         ns.settings[key] = isOn
     end
     if option.handleToggle then

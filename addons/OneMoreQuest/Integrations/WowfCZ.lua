@@ -1,10 +1,11 @@
-local _, ns = ...
+local addonName, ns = ...
 
 -- WoWF.cz (folder WowfCZ, wowf.cz): Czech quest texts and voice for WoW: Forever. Its public API (WowfCZ.API) is
 -- about the voice only, so OneMoreQuest reads what the addon keeps for everyone to see: its quest translations,
 -- WowfCZ_QuestData[questId] = { Title, Description, Objective }, and its settings, WowfCZ_DB, which decide as
 -- they decide for the addon itself: switched off, or a part set to English in /wowf, and that part stays English.
 -- Its objective lines follow the addon's own rules, so OneMoreQuest's tracker reads as its tracker does.
+-- Registered through OneMoreQuest's public API, as the addon itself could (docs/API.md).
 
 local function getData(questId)
     local data = type(_G.WowfCZ_QuestData) == "table" and _G.WowfCZ_QuestData[questId]
@@ -115,16 +116,9 @@ local voice = {
     end,
 }
 
-ns.QuestText.register({
-    name = "WowfCZ",
-    label = "WoWF.cz",
+---@type QuestTextProvider
+local texts = {
     language = "cs", -- used only while OneMoreQuest speaks Czech
-    about = "Czech quest titles, objectives and stories, and its Czech narration: Play and Queue on the quest page.",
-    voice = voice,
-
-    detect = function()
-        return ns.isAddOnLoaded("WowfCZ") and type(_G.WowfCZ_QuestData) == "table"
-    end,
 
     start = function() end, -- it announces no changes; getSettingsKey notices them
 
@@ -187,4 +181,16 @@ ns.QuestText.register({
         local data = isTextCzech() and getData(questId)
         return data and expand(data.Description)
     end,
+}
+
+ns.PublicAPI.getOwnInterface().RegisterIntegration({
+    id = "WowfCZ",
+    by = addonName,
+    addon = "WowfCZ",
+    label = "WoWF.cz",
+    about = "Czech quest titles, objectives and stories, and its Czech narration: Play and Queue on the quest page.",
+    detect = function()
+        return ns.isAddOnLoaded("WowfCZ") and type(_G.WowfCZ_QuestData) == "table"
+    end,
+    providers = { translation = texts, voice = voice },
 })

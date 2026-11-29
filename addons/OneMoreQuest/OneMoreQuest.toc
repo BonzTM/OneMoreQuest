@@ -1,7 +1,7 @@
 ## Interface: 16001
-## Title: OneMoreQuest|cFF00FF00 v0.16.2|r
+## Title: OneMoreQuest|cFF00FF00 v0.17.0|r
 ## Notes: Just one more quest: a quest log beside the map, a tracker grouped by zone, and map marks showing where to go. Built on QuestieDB.
-## Version: 0.16.2
+## Version: 0.17.0
 ## Category: Quests
 ## Category-deDE: Quests
 ## Category-esES: Misiones
@@ -22,15 +22,17 @@
 Core\Timing.lua
 Core\Core.lua
 Core\Locale.lua
+Core\Integrations.lua
+Core\PublicAPI.lua
 Locales\Czech.lua
 Locales\CzechLog.lua
 Locales\CzechChronicle.lua
 Locales\CzechSettings.lua
 Locales\CzechMap.lua
 Quests\QuestText.lua
-Translators\AzerothCesky.lua
-Translators\WowfCZ.lua
-Translators\Spoken.lua
+Integrations\AzerothCesky.lua
+Integrations\WowfCZ.lua
+Integrations\Spoken.lua
 Data\Database.lua
 Data\CraftedItems.lua
 Loot\Crafting.lua
@@ -64,6 +66,9 @@ Party\QuestieBridge.lua
 Party\Party.lua
 Party\Announce.lua
 Quests\AutoQuest.lua
+UI\NameplateAnchors.lua
+UI\NameplateParts.lua
+UI\NameplateLines.lua
 UI\Nameplates.lua
 UI\Widgets.lua
 UI\QuestTooltip.lua
@@ -71,8 +76,10 @@ UI\WowheadLink.lua
 Quests\MissedReport.lua
 Tracker\BlizzardTracker.lua
 Tracker\ItemButtons.lua
+Tracker\TrackerButtons.lua
 Tracker\TrackerLook.lua
 Tracker\TrackerTooltip.lua
+Tracker\TrackerSections.lua
 Tracker\TrackerFrame.lua
 UI\WindowBorder.lua
 Log\Base.lua
@@ -89,6 +96,7 @@ Log\QuestsTab.lua
 Log\AvailableTab.lua
 Log\DungeonsTab.lua
 Log\SettingsView.lua
+Log\SettingsIntegrations.lua
 Log\Window.lua
 Log\Diagram.lua
 Map\MapDock.lua
@@ -116,17 +124,18 @@ Map\MinimapCompose.lua
 Map\MinimapAreas.lua
 Map\MapHover.lua
 Map\Waypoints.lua
-Compatibility\Compatibility.lua
-Compatibility\Questie.lua
-Compatibility\SpokenPlaces.lua
-Compatibility\QuestieDB.lua
-Compatibility\TomTom.lua
-Compatibility\Auctionator.lua
-Compatibility\TnnysMobLoot.lua
-Compatibility\LeatrixMaps.lua
-Compatibility\MapUtils.lua
-Compatibility\OpenMap.lua
-Compatibility\ForeverDungeonJournal.lua
+Integrations\Compatibility.lua
+Integrations\Questie.lua
+Integrations\SpokenPlaces.lua
+Integrations\QuestieDB.lua
+Integrations\TomTom.lua
+Integrations\Auctionator.lua
+Integrations\TnnysMobLoot.lua
+Integrations\LeatrixMaps.lua
+Integrations\MapUtils.lua
+Integrations\OpenMap.lua
+Integrations\ForeverDungeonJournal.lua
+Integrations\EllesmereUI.lua
 Core\Settings.lua
 Chronicle\ChroniclePage.lua
 Chronicle\ChronicleDays.lua

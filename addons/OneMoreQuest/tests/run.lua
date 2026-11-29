@@ -302,6 +302,8 @@ local AREAS = {
     "Chronicle",
     "Language",
     "Integrations",
+    "IntegrationKinds",
+    "IntegrationRules",
     "Spoilers",
     "SpoilersSettings",
     "SpoilersTracker",

@@ -191,7 +191,7 @@ end
 ---@field getQuestField (fun(questId: number, field: string): any)? Only the fields it knows; nil for the rest
 ---@field questFields table<string, boolean>? The fields getQuestField may answer; with it, it is asked for those alone
 ---@field getDungeons (fun(): ProvidedDungeon[])? The dungeons it knows
----@field isAvailable (fun(): boolean)? Whether it can answer now (its addon is loaded)
+---@field isPrimary boolean? Its dungeons keep their own IDs (QuestieDB's); another's join one of the same name
 
 ---@class ProvidedDungeon
 ---@field name string As the game names the instance
@@ -202,49 +202,28 @@ end
 ---@field isRaid boolean?
 ---@field isLearned boolean? Not QuestieDB's (shown as such, and its instance is not one QuestieDB knows)
 
-local providers = {} ---@type QuestProvider[]
+-- The providers are integrations' (Integrations.lua), of the kind "questData": QuestieDB's own dungeons, the
+-- DungeonJournal addon's, what was learned by playing. The registry keeps which are in play, in their order, once a
+-- frame: a field QuestieDB leaves empty asks them tens of thousands of times as a list is worked out.
+local Integrations = ns.Integrations
+Integrations.defineKind("questData", {
+    policy = "chain",
+    label = "Quest data",
+    isOrderFixed = true,
+    onChange = function()
+        Database.forgetDungeons()
+    end,
+})
 
----@param provider QuestProvider
-function Database.registerProvider(provider)
-    providers[#providers + 1] = provider
-    table.sort(providers, function(first, second)
-        return first.order < second.order
-    end)
-    Database.forgetDungeons()
-end
-
--- Whether each provider can answer, looked up once a frame (ns.frameNumber): a field QuestieDB leaves empty asks
--- every provider, tens of thousands of times as a list is worked out, and "is that addon loaded" is a call into the
--- game each time.
-local providerAvailability, providerAvailabilityFrame = {}, nil
-
-local function isProviderAvailable(provider)
-    if not provider.isAvailable then
-        return true
-    end
-    local frameNumber = ns.frameNumber
-    if frameNumber > 0 and providerAvailabilityFrame == frameNumber then
-        local known = providerAvailability[provider]
-        if known ~= nil then
-            return known
-        end
-    elseif providerAvailabilityFrame ~= frameNumber then
-        providerAvailability, providerAvailabilityFrame = {}, frameNumber
-    end
-    local isFine, isAvailable = pcall(provider.isAvailable)
-    local result = isFine and isAvailable == true
-    providerAvailability[provider] = result
-    return result
+---@return QuestProvider[] providers The sources of quest data in play now, in order
+local function getProviders()
+    return Integrations.getActive("questData")
 end
 
 ---@return string key Which sources of quest data answer now: QuestieDB, and each other addon that adds to it (one
 ---may load in the middle of a session). Another key: what was worked out from the database is worked out again.
 function Database.getProvidersKey()
-    local parts = { Database.isAvailable() and "1" or "0" }
-    for index, provider in ipairs(providers) do
-        parts[index + 1] = isProviderAvailable(provider) and "1" or "0"
-    end
-    return table.concat(parts)
+    return (Database.isAvailable() and "1" or "0") .. Integrations.getKey("questData")
 end
 
 ---@return boolean canAnswer The provider may know this field of a quest (one that lists its fields is asked for
@@ -259,7 +238,11 @@ end
 
 function Database.getQuestField(questId, field)
     local value = getField("Quest", questId, field)
-    if not isEmpty(value) or #providers == 0 then
+    if not isEmpty(value) then
+        return value
+    end
+    local providers = getProviders()
+    if #providers == 0 then
         return value
     end
     -- Only the providers that may know the field are asked (most fields none does: nothing more to look up)
@@ -277,9 +260,9 @@ function Database.getQuestField(questId, field)
         return value -- a quest QuestieDB does not have at all stays unknown (see above)
     end
     for _, provider in ipairs(providers) do
-        if canProvideQuestField(provider, field) and isProviderAvailable(provider) then
-            local isFine, provided = pcall(provider.getQuestField, questId, field)
-            if isFine and not isEmpty(provided) then
+        if canProvideQuestField(provider, field) then
+            local provided = Integrations.call(provider, "getQuestField", questId, field)
+            if not isEmpty(provided) then
                 return provided
             end
         end
@@ -292,10 +275,9 @@ function Database.getQuestFieldFrom(providerName, questId, field)
     if providerName == "QuestieDB" then
         return getField("Quest", questId, field)
     end
-    for _, provider in ipairs(providers) do
-        if provider.name == providerName and provider.getQuestField and isProviderAvailable(provider) then
-            local isFine, provided = pcall(provider.getQuestField, questId, field)
-            return isFine and provided or nil
+    for _, provider in ipairs(getProviders()) do
+        if provider.name == providerName and provider.getQuestField then
+            return Integrations.call(provider, "getQuestField", questId, field)
         end
     end
     return nil
@@ -305,13 +287,13 @@ end
 ---such as the Deathstalker Agent outside the Excavation Site, whose place the journal records)
 function Database.getNpcField(npcId, field)
     local value = getField("Npc", npcId, field)
-    if not isEmpty(value) or #providers == 0 then
+    if not isEmpty(value) then
         return value
     end
-    for _, provider in ipairs(providers) do
-        if provider.getNpcField and isProviderAvailable(provider) then
-            local isFine, provided = pcall(provider.getNpcField, npcId, field)
-            if isFine and not isEmpty(provided) then
+    for _, provider in ipairs(getProviders()) do
+        if provider.getNpcField then
+            local provided = Integrations.call(provider, "getNpcField", npcId, field)
+            if not isEmpty(provided) then
                 return provided
             end
         end
@@ -329,8 +311,7 @@ end
 
 ---@return string version QuestieDB's version, from its TOC ("?" when it does not say)
 function Database.getVersion()
-    local getMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    return getMetadata and getMetadata("QuestieDB", "Version") or "?"
+    return ns.getAddOnVersion("QuestieDB")
 end
 
 ---@return number? npcId The creature a unit's identifier names; nil for players, pets and objects
@@ -471,11 +452,8 @@ end
 
 ---@return table[] dungeons What a provider gives as its dungeons (nothing when it is not there, or fails)
 local function readProviderDungeons(provider)
-    if not provider.getDungeons or not isProviderAvailable(provider) then
-        return {}
-    end
-    local isFine, list = pcall(provider.getDungeons)
-    return isFine and type(list) == "table" and list or {}
+    local list = Integrations.call(provider, "getDungeons")
+    return type(list) == "table" and list or {}
 end
 
 ---@return table? provided A provider's dungeon fit to merge: one without a name is passed by, a broken way in
@@ -524,7 +502,7 @@ end
 ---dungeon is the one of the same name if there is one (its way in filled in when unknown), else a dungeon of its own.
 local function buildDungeons()
     dungeonsByAreaId, dungeonsByName = {}, {}
-    for _, provider in ipairs(providers) do
+    for _, provider in ipairs(getProviders()) do
         local others = {}
         for _, listed in ipairs(readProviderDungeons(provider)) do
             local provided = checkProvided(listed)
@@ -601,28 +579,21 @@ function Database.getDungeons()
     return dungeons
 end
 
--- QuestieDB's dungeons, the first provider of them
-Database.registerProvider({
-    name = "QuestieDB",
-    order = 10,
-    isPrimary = true,
-    isAvailable = Database.isAvailable,
-    getDungeons = function()
-        local support = LibQuestieDB.Support and LibQuestieDB.Support.Get("ZoneDB")
-        local dungeons = support and support.private and support.private.dungeons
-        local list = {}
-        -- Each entry is { name, other area IDs of the same instance, parent zone, { { area, x, y }, ... } }
-        for dungeonAreaId, entry in pairs(type(dungeons) == "table" and dungeons or {}) do
-            local entrances = {}
-            for _, location in ipairs(entry[4] or {}) do
-                entrances[#entrances + 1] = { zoneId = location[1], x = location[2], y = location[3] }
-            end
-            list[#list + 1] =
-                { areaId = dungeonAreaId, name = entry[1], entrances = entrances, otherAreaIds = entry[2] }
+---@return ProvidedDungeon[] dungeons QuestieDB's dungeons: the first source of them (its integration's questData)
+function Database.getQuestieDungeons()
+    local support = LibQuestieDB.Support and LibQuestieDB.Support.Get("ZoneDB")
+    local dungeons = support and support.private and support.private.dungeons
+    local list = {}
+    -- Each entry is { name, other area IDs of the same instance, parent zone, { { area, x, y }, ... } }
+    for dungeonAreaId, entry in pairs(type(dungeons) == "table" and dungeons or {}) do
+        local entrances = {}
+        for _, location in ipairs(entry[4] or {}) do
+            entrances[#entrances + 1] = { zoneId = location[1], x = location[2], y = location[3] }
         end
-        return list
-    end,
-})
+        list[#list + 1] = { areaId = dungeonAreaId, name = entry[1], entrances = entrances, otherAreaIds = entry[2] }
+    end
+    return list
+end
 
 ---@return number? areaId The known dungeon behind the game's number for an instance; nil for one the quest
 ---database does not know

@@ -83,11 +83,33 @@ local structureKeyCache -- { generation, zoneId, extraQuestId, watchKey, spoiler
 
 local providersKey -- which sources of quest data answered when the steps kept were worked out (Database.getProvidersKey)
 
+local getProgressKey = ns.QuestState.getProgressKey
+
+---A quiet redraw (nothing but the quest log's own news: a kill or a loot counted): only the entries of the quests that
+---got further are composed again, the rest kept as they are. Each of the log's quests is read for it, which is the
+---least of composing one (its step, its chain, its item, where it leads); a whole log composed again for one count
+---was most of the quest window's redraw at every kill (18 ms).
+local function forgetMovedEntries()
+    for questId, entry in pairs(entryCache) do
+        local isStill = ns.QuestState.isInLog(questId)
+            and entry.progressKey == getProgressKey(ns.QuestState.getQuest(questId))
+        if not isStill then
+            entryCache[questId] = nil
+        end
+    end
+end
+
 ---The log, the bags, the zone or the level may have changed: every quest's entry is composed again when next asked
 ---for. Where each leads (its step) stays, checked against what it follows; all of them go when another source of
 ---quest data has come or gone (an addon loaded on demand), as what the database says of a quest may then differ.
-function Model.forgetEntries()
-    entryCache, entryCacheAt = {}, nil
+---@param isQuiet boolean? Nothing but the quest log's own news asked for the redraw (Core's Module.invalidate): only
+---the quests that got further are composed again
+function Model.forgetEntries(isQuiet)
+    if isQuiet == true and entryCacheAt then
+        forgetMovedEntries()
+    else
+        entryCache, entryCacheAt = {}, nil
+    end
     dataGeneration = dataGeneration + 1
     local key = ns.Database.getProvidersKey()
     if providersKey ~= nil and key ~= providersKey then
@@ -233,6 +255,7 @@ function Model.composeEntry(questId, player)
     end
     if isKept then
         entry.measuredAt = entryCacheAt
+        entry.progressKey = getProgressKey(entry)
         entryCache[questId] = entry
     end
     return entry

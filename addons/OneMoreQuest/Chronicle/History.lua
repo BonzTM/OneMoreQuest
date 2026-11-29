@@ -23,36 +23,99 @@ local FILLABLE = { "acceptedAt", "turnedInAt", "acceptedLevel", "playerLevel", "
 ---acceptedLevel, duration, experience, money, ...); turnedInAt nil for one known only as done
 ---@field getLevelUps (fun(): { level: number, at: number }[])? When each level was reached
 
-local providers = {} ---@type HistoryProvider[]
 local merged -- { entries, undated, levelUps }, worked out when first asked after a change
-
----@param provider HistoryProvider
-function History.registerProvider(provider)
-    providers[#providers + 1] = provider
-    table.sort(providers, function(first, second)
-        return first.order < second.order
-    end)
-    merged = nil
-end
+local Integrations = ns.Integrations
 
 ---Forgets the merged history: a provider's records changed (a quest handed in, another addon's history read).
 function History.invalidate()
     merged = nil
 end
 
----@return HistoryProvider[] providers Those that have something now, most trusted first
-local function getAvailableProviders()
-    local available = {}
-    for _, provider in ipairs(providers) do
-        local isFine, isAvailable = true, true
-        if provider.isAvailable then
-            isFine, isAvailable = pcall(provider.isAvailable)
+-- The providers are integrations' (Integrations.lua), of the kind "history": OneMoreQuest's own chronicle, the copy of
+-- Questie's journey, the game's list of completed quests. All of them are read, most trusted first (their order).
+-- Another addon's history (the public API) is copied record by record: a quest and the numbers known of it, nothing
+-- else, then read as the chronicle reads an imported record. It is trusted after OneMoreQuest's own chronicle and
+-- Questie's journey, before the game's bare list.
+local OUTSIDE_ORDER = 50
+local MAX_OUTSIDE_RECORDS = 20000
+local MAX_LEVEL = 100
+local RECORD_NUMBERS = { "turnedInAt", "acceptedAt", "duration", "experience", "money" }
+local RECORD_LEVELS = { "playerLevel", "acceptedLevel" }
+
+---@return number? value A whole number from 0 up to the limit, nil for anything else
+local function cleanCount(value, limit)
+    if type(value) == "number" and value >= 0 and value <= limit then
+        return math.floor(value)
+    end
+    return nil
+end
+
+---@return table? record One hand-in of another addon's, in the shape read here; nil when it names no quest
+local function cleanRecord(given)
+    if type(given) ~= "table" or not cleanCount(given.questId, 10000000) or given.questId < 1 then
+        return nil
+    end
+    local record = { questId = math.floor(given.questId) }
+    for _, key in ipairs(RECORD_NUMBERS) do
+        record[key] = cleanCount(given[key], 1e12)
+    end
+    for _, key in ipairs(RECORD_LEVELS) do
+        record[key] = cleanCount(given[key], MAX_LEVEL)
+    end
+    return ns.Chronicle and ns.Chronicle.readAsEntry(record) or record
+end
+
+---@return table[] records Another addon's hand-ins, copied; what is no record is left out
+local function cleanCompletions(given)
+    local records = {}
+    if type(given) ~= "table" then
+        return records
+    end
+    -- (at most so many entries read, records or not: a huge list is not walked to its end)
+    for index, record in ipairs(given) do
+        if index > MAX_OUTSIDE_RECORDS then
+            break
         end
-        if isFine and isAvailable then
-            available[#available + 1] = provider
+        records[#records + 1] = cleanRecord(record)
+    end
+    return records
+end
+
+---@return table[] levelUps Another addon's level-ups, copied: { level, at }
+local function cleanLevelUps(given)
+    local ups = {}
+    for index, up in ipairs(type(given) == "table" and given or {}) do
+        if index > MAX_LEVEL * 2 then
+            break -- (a level-up a level, and a few over: no more read)
+        end
+        if type(up) == "table" then
+            local level, at = cleanCount(up.level, MAX_LEVEL), cleanCount(up.at, 1e12)
+            if level and at then
+                ups[#ups + 1] = { level = level, at = at }
+            end
         end
     end
-    return available
+    return ups
+end
+
+Integrations.defineKind("history", {
+    policy = "merge",
+    label = "Quest history",
+    required = { "getCompletions" },
+    onChange = History.invalidate,
+    outside = {
+        getCompletions = { answer = cleanCompletions, isRequired = true },
+        getLevelUps = { answer = cleanLevelUps },
+    },
+    ---An outside history is known by its integration's id, and trusted after OneMoreQuest's own
+    prepare = function(provider, descriptor)
+        provider.name, provider.order = descriptor.id, OUTSIDE_ORDER
+    end,
+})
+
+---@return HistoryProvider[] providers Those that have something now, most trusted first
+local function getAvailableProviders()
+    return Integrations.getActive("history")
 end
 
 -- A merged entry reads as its most trusted record, with the fields others filled in on top
@@ -98,8 +161,8 @@ end
 
 ---@return table[] records A provider's hand-ins, or none when it fails
 local function readCompletions(provider)
-    local isFine, records = pcall(provider.getCompletions)
-    return isFine and type(records) == "table" and records or {}
+    local records = Integrations.call(provider, "getCompletions")
+    return type(records) == "table" and records or {}
 end
 
 ---Every provider's records, merged into entries (and indexed by quest in byQuest), most trusted first.
@@ -122,8 +185,8 @@ local function mergeProviders()
             end
         end
         if provider.getLevelUps and #levelUps == 0 then
-            local isRead, ups = pcall(provider.getLevelUps)
-            levelUps = isRead and type(ups) == "table" and ups or levelUps
+            local ups = Integrations.call(provider, "getLevelUps")
+            levelUps = type(ups) == "table" and ups or levelUps
         end
     end
     return entries, levelUps
@@ -184,7 +247,7 @@ function History.getSourceNames()
 end
 
 -- The game's own record: which quests are done, without dates. The least trusted: it only says "done"
-History.registerProvider({
+local gameHistory = {
     name = "Game",
     order = 90,
     getCompletions = function()
@@ -200,4 +263,10 @@ History.registerProvider({
         end
         return records
     end,
+}
+Integrations.register({
+    id = "OneMoreQuest:GameHistory",
+    label = "The game's completed quests",
+    isInternal = true,
+    providers = { history = gameHistory },
 })

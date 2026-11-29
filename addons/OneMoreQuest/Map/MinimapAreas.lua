@@ -379,6 +379,27 @@ local function getAreasKey(position, viewRadius, radius, facing, clear)
     return key
 end
 
+-- The ovals fitted round an area's spawns, by the area's points (MinimapCompose keeps those, a table a quest's set of
+-- places, across its compositions) and the geometry: an area composed again (every loud redraw: a quest handed in,
+-- the bags) finds its ovals fitted. Fitting them all again was most of the minimap's redraw after such a change
+-- (a tenth of a second and more, a stutter at a turn-in). Weak: an area no longer composed lets go of its own.
+local fittedOvals = setmetatable({}, { __mode = "k" }) -- [points] = { [geometry] = ovals }
+
+---@return table[] ovals The ovals round an area's spawns in a geometry, fitted once for its points
+local function getFittedOvals(points, geometry)
+    local byGeometry = fittedOvals[points]
+    if not byGeometry then
+        byGeometry = {}
+        fittedOvals[points] = byGeometry
+    end
+    local ovals = byGeometry[geometry]
+    if not ovals then
+        ovals = ns.MapMarksWorld.fitGroupOvals(points, ns.MapMarks.AREA_REACH_YARDS, geometry == "soft")
+        byGeometry[geometry] = ovals
+    end
+    return ovals
+end
+
 do
     local Ovals = MinimapPins.ovals
     Ovals.corners, Ovals.vertex = { {}, {}, {}, {} }, {}
@@ -407,7 +428,7 @@ do
         local World = ns.MapMarksWorld
         if area.ovalsFor ~= geometry then
             area.ovalsFor = geometry
-            area.ovals = World.fitGroupOvals(area.points, ns.MapMarks.AREA_REACH_YARDS, geometry == "soft")
+            area.ovals = getFittedOvals(area.points, geometry)
         end
         local corners, vertex = Ovals.corners, Ovals.vertex
         local pixelsPerYard = radius / viewRadius

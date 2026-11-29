@@ -37,23 +37,36 @@ local function hookMap()
     end)
 end
 
-ns.Compatibility.register({
-    name = "Leatrix_Maps",
+ns.Integrations.register({
+    id = "Leatrix_Maps",
     label = "Leatrix Maps",
+    addon = "Leatrix_Maps",
     about = "The map stays where you moved it when OneMoreQuest's window opens beside it.",
     detect = function()
         return ns.isAddOnLoaded("Leatrix_Maps") and type(_G.LeaMapsDB) == "table" and _G.LeaMapsDB.UnlockMap == "On"
     end,
-    placesMap = function()
-        return true
-    end,
-    onLoginSettled = hookMap,
-    onDockChanged = function(isDocked)
-        hookMap()
-        local map = WorldMapFrame
-        if isDocked and placed and map and map:IsShown() and not (map.IsMaximized and map:IsMaximized()) then
-            map:ClearAllPoints()
-            map:SetPoint(unpack(placed))
+    -- (why it is not in use, while its addon is on: the map is not unlocked)
+    getStatus = function()
+        local settings = _G.LeaMapsDB
+        if ns.isAddOnLoaded("Leatrix_Maps") and not (type(settings) == "table" and settings.UnlockMap == "On") then
+            return ns.L("Its Unlock map setting is off, so the map stays where the game puts it.")
         end
+        return nil
     end,
+    providers = {
+        moments = {
+            placesMap = function()
+                return true
+            end,
+            onLoginSettled = hookMap,
+            onDockChanged = function(isDocked)
+                hookMap()
+                local map = WorldMapFrame
+                if isDocked and placed and map and map:IsShown() and not (map.IsMaximized and map:IsMaximized()) then
+                    map:ClearAllPoints()
+                    map:SetPoint(unpack(placed))
+                end
+            end,
+        },
+    },
 })

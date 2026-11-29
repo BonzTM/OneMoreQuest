@@ -583,7 +583,7 @@ function MapDock.apply()
     end
     ns.Log.setDocked(isDocked)
     MapDock.placeResizeGrip(isDocked)
-    -- Other addons that have to make room for the window, or work around it (Compatibility\)
+    -- Other addons that have to make room for the window, or work around it (Integrations\)
     ns.Compatibility.handleDockChanged(isDocked)
     if isReplacing() then
         hasTakenOver = true

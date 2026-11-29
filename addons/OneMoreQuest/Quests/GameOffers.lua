@@ -286,10 +286,7 @@ function GameOffers.noteMissed(questId, title, zoneId, reason, offer)
     end
 end
 
-local function getAddOnVersion(name)
-    local getMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-    return getMetadata and getMetadata(name, "Version") or "?"
-end
+local getAddOnVersion = ns.getAddOnVersion
 
 ---@return string[] lines The report's opening: the client and the character
 local function composeReportHeader()

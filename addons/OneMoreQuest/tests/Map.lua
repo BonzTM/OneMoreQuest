@@ -953,7 +953,7 @@ test(
     "MapUtils: its quest pins are noticed and switched off on request, its entrances carry our dungeon marks",
     function()
         local ns = createAddon()
-        local provider = ns.Compatibility.getProvider("MapUtils")
+        local provider = ns.Integrations.get("MapUtils")
         local savedSettings = MAUTTAB
         MAUTTAB = nil
         expectEqual(provider.areQuestPinsShown(), true, "not saved yet: its defaults show quest givers")

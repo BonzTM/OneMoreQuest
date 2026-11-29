@@ -76,7 +76,8 @@ const readReadmeSections = async () => {
   const sections = new Map<string, string>();
   let name = "";
   let lines: string[] = [];
-  for (const line of readme.split("\n")) {
+  // (by lines whatever their ends: a Windows checkout has CRLF, and "## Works with\r" is no heading to /^## (.*)$/)
+  for (const line of readme.split(/\r?\n/)) {
     const heading = /^## (.*)$/.exec(line);
     if (heading) {
       sections.set(name, lines.join("\n"));
@@ -396,6 +397,8 @@ const main = async () => {
   );
   await writeFile(join(OUT, "curseforge-description.html"), composeCurseForgeDescription(settings, sections, pictures));
   await copyFile(join(SITE, "style.css"), join(OUT, "style.css"));
+  // (for AI agents asked to integrate with OneMoreQuest: where the API's docs are, by the llms.txt convention)
+  await copyFile(join(ROOT, "llms.txt"), join(OUT, "llms.txt"));
   await copyFile(join(ADDON, "Media", "Logo64.png"), join(OUT, "logo.png"));
   for (const font of ADDON_FONTS) {
     await copyFile(join(ADDON, "Media", "Fonts", font), join(OUT, "fonts", font));

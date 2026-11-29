@@ -14,14 +14,15 @@ local function disableQuestie()
 end
 
 local Questie = {
-    name = "Questie",
+    id = "Questie",
     label = "Questie",
+    addon = "Questie",
     about = "Draws the same quest marks and tracker, so you would see everything twice: OneMoreQuest asks once whether to turn it off.",
 }
 
 ---@return boolean isAsking The question is to be shown: Questie is on and the player has not answered
 function Questie.shouldAsk()
-    return not ns.settings.hasAnsweredQuestie and ns.Compatibility.isAddOnLoaded("Questie")
+    return not ns.settings.hasAnsweredQuestie and ns.isAddOnLoaded("Questie")
 end
 
 function Questie.ask()
@@ -124,13 +125,11 @@ function Questie.importHistory()
     ns.History.invalidate()
 end
 
-ns.History.registerProvider({
+-- The copy of Questie's journey is OneMoreQuest's own, kept with the chronicle: read as history whether or not
+-- Questie is still installed (that is what it was copied for)
+local journey = {
     name = "Questie",
     order = 20,
-    isAvailable = function()
-        local imported = ns.Chronicle.getBook().imported
-        return type(imported) == "table" and type(imported.Questie) == "table"
-    end,
     getCompletions = function()
         local records = {}
         for _, kept in ipairs(ns.Chronicle.getBook().imported.Questie.completions or {}) do
@@ -151,6 +150,16 @@ ns.History.registerProvider({
         end
         return ups
     end,
+}
+ns.Integrations.register({
+    id = "OneMoreQuest:QuestieJourney",
+    label = "Questie's journey",
+    isInternal = true,
+    detect = function()
+        local imported = ns.Chronicle.getBook().imported
+        return type(imported) == "table" and type(imported.Questie) == "table"
+    end,
+    providers = { history = journey },
 })
 
 -- Once settled after logging in: its journey copied (again, as it grows), then the question about turning it off
@@ -175,4 +184,8 @@ function Questie.announces(kind)
     return kind == "objective" and profile.questAnnounceObjectives == true
 end
 
-ns.Compatibility.register(Questie)
+Questie.providers = {
+    moments = { onLoginSettled = Questie.onLoginSettled },
+    announce = { announces = Questie.announces },
+}
+ns.Integrations.register(Questie)

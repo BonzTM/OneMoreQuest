@@ -94,6 +94,14 @@
       "chapter": "make-it-yours",
       "layout": "split",
       "alt": "The settings' At a glance page: switches for each part of OneMoreQuest and quick setups."
+    },
+    {
+      "id": "integrations",
+      "title": "Works with your other addons",
+      "text": "Translations, narration, auction prices, drop rates, TomTom's arrow and other nameplates all feed OneMoreQuest, each listed with what it gives and a switch of its own. Addon authors can join in through OneMoreQuest's API: give it data, add lines to its tracker, or read your quests (docs/API.md on GitHub).",
+      "chapter": "make-it-yours",
+      "layout": "split",
+      "alt": "The Integrations settings page, showing the addons that are on: Auctionator, Tnny's Mob Loot, TomTom and QuestieDB, each with its icon, what it brings, what it gives and its switch."
     }
   ],
   "requirement": {

@@ -999,9 +999,12 @@ end
 ---Adds "Quest diagram" to a quest's menu (the quest list's, the tracker's), where the diagram may be shown.
 function Diagram.addMenuItem(root, questId)
     if Diagram.canShow(questId) then
-        root:CreateButton(ns.L("Quest diagram"), function()
-            Diagram.show(questId, true)
-        end)
+        ns.Widgets.setMenuIcon(
+            root:CreateButton(ns.L("Quest diagram"), function()
+                Diagram.show(questId, true)
+            end),
+            "diagram"
+        )
     end
 end
 

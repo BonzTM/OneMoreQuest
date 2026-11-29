@@ -650,6 +650,131 @@ test(
     end
 )
 
+test("the tracker's quest menu comes in groups split by lines, a picture before every entry", function()
+    local ns, state = createAddon()
+    setQuest(state, 301, false, { killObjective(2, 12) })
+    ns.Tracker.create()
+    ns.Log.create()
+    -- The game's menu, as it is built: titles, lines and buttons in order, each button's initializers kept to run
+    local lines, descriptions = {}, {}
+    local root = {
+        CreateTitle = function(_, text)
+            lines[#lines + 1] = "title " .. tostring(text)
+        end,
+        CreateDivider = function()
+            lines[#lines + 1] = "line"
+        end,
+        CreateButton = function(_, text)
+            lines[#lines + 1] = text
+            local description = { initializers = {}, isEnabled = true }
+            function description:AddInitializer(callback)
+                self.initializers[#self.initializers + 1] = callback
+            end
+            function description:SetEnabled(isEnabled)
+                self.isEnabled = isEnabled
+            end
+            function description:IsEnabled()
+                return self.isEnabled
+            end
+            descriptions[text] = description
+            return description
+        end,
+    }
+    local savedMenu = MenuUtil
+    MenuUtil = {
+        CreateContextMenu = function(owner, generator)
+            generator(owner, root)
+        end,
+    }
+    local entry
+    for _, group in ipairs(ns.Model.compose(nil).groups) do
+        for _, candidate in ipairs(group.entries) do
+            entry = candidate.questId == 301 and candidate or entry
+        end
+    end
+    ns.Tracker.openQuestMenu(entry, UIParent)
+    MenuUtil = savedMenu
+
+    local function indexOf(line)
+        for index, shown in ipairs(lines) do
+            if shown == line then
+                return index
+            end
+        end
+        return nil
+    end
+    local function isLineBefore(line)
+        return lines[indexOf(line) - 1] == "line"
+    end
+    expectEqual(isLineBefore(ns.L("Open in the quest log")), true, "looking it up starts a group")
+    expectEqual(isLineBefore(ns.L("Share to chat")), true, "sharing starts a group")
+    expectEqual(isLineBefore(ns.L("Untrack")), true, "letting it go starts the last group")
+    expectEqual(lines[#lines], "|cffff5040" .. ns.L("Abandon") .. "|r", "Abandon last, in red")
+
+    -- Each entry's picture: the words step right of it, and it greys with an entry that cannot be chosen
+    local function openEntry(text)
+        local description = descriptions[text]
+        local texture = { points = {} }
+        setmetatable(texture, {
+            __index = function(self, key)
+                return function(_, ...)
+                    self[key .. "Args"] = { ... }
+                    if key == "SetPoint" then
+                        self.points[#self.points + 1] = { ... }
+                    end
+                end
+            end,
+        })
+        local words = { points = {} }
+        function words:ClearAllPoints()
+            self.points = {}
+        end
+        function words:SetPoint(...)
+            self.points[#self.points + 1] = { ... }
+        end
+        local button = { fontString = words }
+        function button:AttachTexture()
+            return texture
+        end
+        for _, initializer in ipairs(description.initializers) do
+            initializer(button, description)
+        end
+        return texture, words
+    end
+    for _, text in ipairs(lines) do
+        if text ~= "line" and not text:find("^title ") then
+            expectEqual(#descriptions[text].initializers, 1, text .. ": has its picture")
+        end
+    end
+    local texture, words = openEntry(ns.L("Open in the quest log"))
+    expectEqual(texture.SetAtlasArgs[1], ns.Widgets.MENU_ICONS.questLog.atlas, "the quest log's book")
+    expectEqual(words.points[1][4] > 16, true, "the words start right of the picture")
+    expectEqual(texture.SetDesaturatedArgs[1], false, "in colour while it can be chosen")
+    local partyIcon = openEntry(ns.L("Share with the party"))
+    expectEqual(partyIcon.SetDesaturatedArgs[1], true, "not in a group: the party's picture greyed")
+end)
+
+test("a menu entry's picture is left out where the menu takes none, and an unknown one is passed over", function()
+    local ns = createAddon()
+    expectEqual(ns.Widgets.setMenuIcon(nil, "focus"), nil, "no entry: nothing to do")
+    local plain = {}
+    expectEqual(ns.Widgets.setMenuIcon(plain, "focus"), plain, "a menu without initializers (the gamepad's)")
+    local added = 0
+    local description = {
+        AddInitializer = function()
+            added = added + 1
+        end,
+    }
+    ns.Widgets.setMenuIcon(description, "no such picture")
+    expectEqual(added, 0, "an unknown picture adds nothing")
+    -- A button the menu gives no words (another kind of entry) is left as it is
+    ns.Widgets.setMenuIcon({
+        AddInitializer = function(_, initializer)
+            initializer({}, nil)
+        end,
+    }, "focus")
+end)
+
 test(
     "a zone's Track all and Untrack all track and untrack its quests, each offered only when it changes something",
     function()

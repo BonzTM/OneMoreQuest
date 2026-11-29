@@ -22,9 +22,13 @@ README.md lists the folders. This file says how to work in them.
 - **Behave like the game.** When the game has a native behaviour (M opens the map, L the quest log, right click
   resets, Esc closes), match it exactly. Ask what the game does before inventing.
 - **Other addons are there.** Questie, OpenMap, Leatrix Maps, MapUtils, TomTom, Auctionator and others take over
-  frames and send messages. Each gets a provider in `Compatibility/`. Be resilient: check before use, never error on
-  their absence or on a format change (the Questie party-message bug: nothing is sent until a peer is heard, and
-  only what that version is known to read).
+  frames and send messages. Each is an integration in `Integrations/`, one file each, registered through the public
+  API as another addon would (`ns.PublicAPI.getOwnInterface()`); its providers fill kinds the owning modules define
+  (`defineKind`). Be resilient: check before use, never error on their absence or on a format change (the Questie
+  party-message bug: nothing is sent until a peer is heard, and only what that version is known to read).
+- **The public API is a promise.** `Core/PublicAPI.lua` and a kind's `outside` rules are what other addons build on:
+  version 1 only grows. A change to them changes `docs/API.md` (for people) and `docs/API-agents.md` (the contract,
+  for AI agents) in the same change, and the example addon keeps working (`sim/scenarios/public-api.lua`).
 - **Every player-facing string** goes through `ns.L("...")` (counts: `ns.Lp(n, "%d quest", "%d quests")`) and gets
   its Czech translation in `Locales/` (`Czech*.lua`; a count has three forms). `tests/Language.lua` fails on a
   phrase whose values differ between the languages, and draws every window in Czech.
@@ -99,7 +103,7 @@ choice, this code base's way below wins, because consistency within the project 
 - **KISS.** Plain tables and functions; no class systems, no metatable tricks, no indirection a reader must chase.
   Each abstraction must make its callers simpler. Delete dead code and settings nothing reads.
 - **Open for extension through data (OCP).** New quest kinds, map layers, compatibility providers and settings are
-  added as entries (a provider in `Compatibility/`, a module spec, a row in a table of kinds), not as `if` branches
+  added as entries (an integration in `Integrations/`, a module spec, a row in a table of kinds), not as `if` branches
   spread through callers.
 - **Names say what, comments say why.**
   - Wide scope gets a descriptive name; a small loop gets `i`, `k`, `v`, `_`.
@@ -126,7 +130,7 @@ choice, this code base's way below wins, because consistency within the project 
 ### A new file
 
 Put it in its area's folder (Core, Data, Quests, Loot, Chronicle, Party, UI, Tracker, Log, Map, Map/Marks, Gamepad,
-Compatibility) and add its line to `OneMoreQuest.toc` in load order. The TOC is the only list: the unit tests
+Integrations) and add its line to `OneMoreQuest.toc` in load order. The TOC is the only list: the unit tests
 (`tests/run.lua` reads it), the simulator and the release all follow it, and the release build fails on a Lua file no
 TOC line loads.
 

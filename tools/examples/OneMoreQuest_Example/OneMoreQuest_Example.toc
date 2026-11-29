@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: OneMoreQuest example
+## Notes: How an addon works with OneMoreQuest, to copy from: it gives OneMoreQuest prices and says in chat which quest is in focus.
+## Version: 1.0.0
+## OptionalDeps: OneMoreQuest
+
+Example.lua

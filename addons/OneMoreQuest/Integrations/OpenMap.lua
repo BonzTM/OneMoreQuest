@@ -95,20 +95,25 @@ local function hookOpenMap()
     end)
 end
 
-ns.Compatibility.register({
-    name = "OpenMap",
+ns.Integrations.register({
+    id = "OpenMap",
     label = "OpenMap",
+    addon = "OpenMap",
     about = "Quest marks show on every zone in view on its joined-up map, not only the zone under it.",
     detect = function()
         return getApi() ~= nil
     end,
-    onLoginSettled = hookOpenMap,
-    getMapView = function(map)
-        local api = getApi()
-        if map ~= WorldMapFrame or not api or not api.IsStitched() then
-            return nil
-        end
-        hookOpenMap() -- the map opened before the login settled
-        return VIEW
-    end,
+    providers = {
+        moments = { onLoginSettled = hookOpenMap },
+        mapView = {
+            getMapView = function(map)
+                local api = getApi()
+                if map ~= WorldMapFrame or not api or not api.IsStitched() then
+                    return nil
+                end
+                hookOpenMap() -- the map opened before the login settled
+                return VIEW
+            end,
+        },
+    },
 })

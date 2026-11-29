@@ -1,7 +1,8 @@
-local _, ns = ...
+local addonName, ns = ...
 
 -- Spoken (folders Spoken and Spoken_Quests, spoken.quest): English voice-over of quests for WoW: Forever, played in
--- Spoken's own player and queue. A narration only: the quest texts stay the game's.
+-- Spoken's own player and queue. A narration only: the quest texts stay the game's. Registered through
+-- OneMoreQuest's public API, as Spoken itself could (docs/API.md).
 --
 -- Spoken's public interface (the global Spoken, API version 1) tells what plays, what waits and when that changes;
 -- playing a quest is Spoken_Quests' own, done here exactly as its quest log's Play button does it, through the
@@ -141,13 +142,23 @@ local voice = {
     end,
 }
 
-ns.QuestText.register({
-    name = "Spoken",
+voice.language = "en" -- a narration alone: used only while OneMoreQuest speaks English
+
+ns.PublicAPI.getOwnInterface().RegisterIntegration({
+    id = "Spoken",
+    by = addonName,
+    addon = "Spoken",
     label = "Spoken",
-    language = "en", -- used only while OneMoreQuest speaks English
     about = "English narration of quests in Spoken's queue: Play and Queue on the quest page.",
     detect = function()
         return ns.isAddOnLoaded("Spoken_Quests") and getParts() ~= nil
     end,
-    voice = voice,
+    -- (why it is not in use, while Spoken is on: its quest recordings are another addon of the set)
+    getStatus = function()
+        if not ns.isAddOnLoaded("Spoken_Quests") then
+            return ns.L("Needs Spoken Quests, its quest recordings, enabled too.")
+        end
+        return nil
+    end,
+    providers = { voice = voice },
 })

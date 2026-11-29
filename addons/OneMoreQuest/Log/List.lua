@@ -158,30 +158,48 @@ do -- a block of its own, so its helpers do not count against the file's limit o
         if not MenuUtil or not MenuUtil.CreateContextMenu then
             return
         end
+        local setIcon = ns.Widgets.setMenuIcon
         ns.openMenu(State.frame, function(_, root)
             ns.Widgets.setMenuFonts(root) -- Czech letters in the game's menu
             root:CreateTitle(bar.zoneName)
-            Log.addTrackMenuItems(root, bar.questIds)
+            if Log.addTrackMenuItems(root, bar.questIds) then
+                root:CreateDivider()
+            end
             if not bar.isCategory then
-                root:CreateButton(ns.L("Show on the map"), function()
-                    ns.MapDock.showZoneMap(bar.zoneId)
-                end)
-                root:CreateButton(ns.L("Open the zone's page"), function()
-                    selectZone(bar.zoneId)
-                end)
+                setIcon(
+                    root:CreateButton(ns.L("Show on the map"), function()
+                        ns.MapDock.showZoneMap(bar.zoneId)
+                    end),
+                    "map"
+                )
+                setIcon(
+                    root:CreateButton(ns.L("Open the zone's page"), function()
+                        selectZone(bar.zoneId)
+                    end),
+                    "questLog"
+                )
                 if bar.shareable and #bar.shareable > 0 then
-                    root:CreateButton(ns.L("Share %d with your party", #bar.shareable), function()
-                        Log.shareQuests(bar.shareable)
-                    end)
+                    setIcon(
+                        root:CreateButton(ns.L("Share %d with your party", #bar.shareable), function()
+                            Log.shareQuests(bar.shareable)
+                        end),
+                        "party"
+                    )
                 end
                 root:CreateDivider()
             end
-            root:CreateButton(ns.L("Open all zones"), function()
-                setAllZonesCollapsed(false)
-            end)
-            root:CreateButton(ns.L("Shut all zones"), function()
-                setAllZonesCollapsed(true)
-            end)
+            setIcon(
+                root:CreateButton(ns.L("Open all zones"), function()
+                    setAllZonesCollapsed(false)
+                end),
+                "openAll"
+            )
+            setIcon(
+                root:CreateButton(ns.L("Shut all zones"), function()
+                    setAllZonesCollapsed(true)
+                end),
+                "shutAll"
+            )
         end)
     end
 

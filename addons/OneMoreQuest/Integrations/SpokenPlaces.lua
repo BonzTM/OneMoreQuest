@@ -81,8 +81,14 @@ local function placeOnMapEdge(map, panel, tab)
     end
 end
 
+---@return boolean isInPlay The player has this integration on (switched off, Spoken's frames are its own again)
+local function isInPlay()
+    local integration = ns.Integrations.get("Spoken_Places")
+    return integration ~= nil and ns.Integrations.getState(integration) == "active"
+end
+
 local function placeAll(window, map, panel, tab)
-    if state.isDocked and window and window:IsShown() then
+    if state.isDocked and window and window:IsShown() and isInPlay() then
         state.hasMoved = true
         placeBesideWindow(window, map, panel, tab)
         foldUnasked(window, panel, tab)
@@ -142,15 +148,24 @@ local function hookSpoken()
     end
 end
 
-ns.Compatibility.register({
-    name = "Spoken_Places",
+ns.Integrations.register({
+    id = "Spoken_Places",
     label = "Spoken Places",
+    addon = "Spoken_Places",
     about = "Its place story and tab stand beside the quest window instead of over it; without room there, the story "
         .. "waits on its tab instead of covering the map.",
-    onDockChanged = function(isDocked)
-        state.isDocked = isDocked == true
-        -- Spoken builds them once it has set up; from then on each time it places or shows them, they are moved on
-        hookSpoken()
-        fit()
-    end,
+    providers = {
+        moments = {
+            onDockChanged = function(isDocked)
+                state.isDocked = isDocked == true
+                -- Spoken builds them once it has set up; from then on each time it places or shows them, they are
+                -- moved on
+                hookSpoken()
+                fit()
+            end,
+        },
+    },
 })
+
+-- Switched off (or on) in the settings: Spoken's frames go back where Spoken puts them, or beside the window, at once
+ns.on("INTEGRATIONS_CHANGED", fit)

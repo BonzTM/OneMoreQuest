@@ -1,10 +1,11 @@
-local _, ns = ...
+local addonName, ns = ...
 
 -- Azeroth česky (folder AzerothCesky): Czech quest texts for WoW: Forever. It offers them to other quest addons
 -- through its public interface, AzerothCeskyAPI.GetInterface(1): a quest's title, its objectives' lines and its
 -- map texts, each checked against the English the game shows, so a text it does not know is not guessed.
 -- Its own settings decide: switched off, its tracker translation off or its quest titles set to English, it
--- answers nothing and the English stays.
+-- answers nothing and the English stays. Registered through OneMoreQuest's public API, as the addon itself could
+-- (docs/API.md); should it register itself one day, this one stands aside.
 local API_VERSION = 1
 
 local api -- the interface, once found
@@ -22,24 +23,23 @@ local function getText(result)
     return nil
 end
 
-ns.QuestText.register({
-    name = "AzerothCesky",
-    label = "Azeroth česky",
-    language = "cs", -- used only while OneMoreQuest speaks Czech
-    about = "Czech quest titles and objectives, in every OneMoreQuest window.",
+---@return boolean isFound The addon is loaded and its interface has what is read here (kept as api)
+local function findInterface()
+    local entry = _G.AzerothCeskyAPI
+    if not ns.isAddOnLoaded("AzerothCesky") or type(entry) ~= "table" or type(entry.GetInterface) ~= "function" then
+        return false
+    end
+    local found = entry.GetInterface(API_VERSION)
+    if type(found) ~= "table" or type(found.ResolveQuestTitle) ~= "function" then
+        return false
+    end
+    api = found
+    return true
+end
 
-    detect = function()
-        local entry = _G.AzerothCeskyAPI
-        if not ns.isAddOnLoaded("AzerothCesky") or type(entry) ~= "table" or type(entry.GetInterface) ~= "function" then
-            return false
-        end
-        local found = entry.GetInterface(API_VERSION)
-        if type(found) ~= "table" or type(found.ResolveQuestTitle) ~= "function" then
-            return false
-        end
-        api = found
-        return true
-    end,
+---@type QuestTextProvider
+local texts = {
+    language = "cs", -- used only while OneMoreQuest speaks Czech
 
     start = function(onChange)
         readState(api.GetState and api.GetState())
@@ -69,4 +69,14 @@ ns.QuestText.register({
     getObjectives = function(questId, english)
         return getText(api.ResolveQuestMapField(questId, "objectives", english))
     end,
+}
+
+ns.PublicAPI.getOwnInterface().RegisterIntegration({
+    id = "AzerothCesky",
+    by = addonName,
+    addon = "AzerothCesky",
+    label = "Azeroth česky",
+    about = "Czech quest titles and objectives, in every OneMoreQuest window.",
+    detect = findInterface,
+    providers = { translation = texts },
 })

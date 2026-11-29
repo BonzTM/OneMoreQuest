@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- DungeonJournal (folder ForeverDungeonJournal): a journal of every dungeon in WoW: Forever with its quests and the
 -- way in, including the dungeons Forever added that QuestieDB does not know (the Drowned City, Blackmaw Hold...). It is
--- a quest provider (Database.registerProvider), asked after QuestieDB: for a quest QuestieDB files nowhere, the
+-- a quest data provider (the "questData" kind, Database.lua), asked after QuestieDB: for a quest QuestieDB files nowhere, the
 -- journal's dungeon is where it belongs (Ancient Gurubashi Idol, the Drowned City), with its level and objective as
 -- the journal has them. Only its data is read (the global table it shares, ForeverDungeonJournal_NS.DB); nothing of
 -- the journal's is called or changed.
@@ -94,10 +94,9 @@ local function getNpcs()
     return npcsById
 end
 
-ns.Database.registerProvider({
+local questDataProvider = {
     name = "DungeonJournal",
     order = 20,
-    isAvailable = isAvailable,
     questFields = { zoneOrSort = true, questLevel = true, requiredLevel = true, objectivesText = true }, -- FIELDS' keys
     getQuestField = function(questId, field)
         local read, listed = FIELDS[field], getQuests()[questId]
@@ -128,7 +127,7 @@ ns.Database.registerProvider({
         end)
         return list
     end,
-})
+}
 
 -- Opening the journal on a dungeon, for the Dungeons tab's button. Its own name matching finds the dungeon however
 -- the game or QuestieDB spell it ("Deadmines", "The Deadmines"); its page is opened with its own function.
@@ -175,9 +174,11 @@ ns.DungeonJournal = {
 }
 
 -- Its line on the About page
-ns.Compatibility.register({
-    name = "ForeverDungeonJournal",
+ns.Integrations.register({
+    id = "ForeverDungeonJournal",
     label = "DungeonJournal",
+    addon = "ForeverDungeonJournal",
     about = "Its dungeons and their quests fill in what the quest database lacks: Forever's own dungeons are listed with their quests and entrances from the start.",
     detect = isAvailable,
+    providers = { questData = questDataProvider },
 })

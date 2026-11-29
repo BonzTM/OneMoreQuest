@@ -41,13 +41,9 @@ end
 
 ---@return number? questId The quest in focus: the one picked, while it is tracked; nil when none is
 function Focus.get()
-    if not pickedQuestId then
-        return nil
-    end
-    for _, questId in ipairs(ns.QuestState.getWatchedQuestIds()) do
-        if questId == pickedQuestId then
-            return questId
-        end
+    -- (asked for every row of every list: the tracked quests' numbers, read once a frame, without a copy of them)
+    if pickedQuestId and ns.QuestState.isWatched(pickedQuestId) then
+        return pickedQuestId
     end
     return nil
 end

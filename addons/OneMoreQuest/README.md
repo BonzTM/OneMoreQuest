@@ -64,6 +64,9 @@ Made for **WoW: Forever**.
 - **ForeverDungeonJournal**: more dungeons and their quests.
 - **MapUtils**, **OpenMap**, **Leatrix Maps**: marks on their maps, the window moving with them.
 - **Spoken**, **WowfCZ**, **Azeroth česky**: narration and Czech quest texts, on the quest page.
+- **EllesmereUI**: quest lines and icons on its nameplates.
+- **Your addon**: addon authors can join in through OneMoreQuest's API, with a guide, a contract for AI assistants
+  and an example: [docs/API.md](https://github.com/Vidlec/OneMoreQuest/blob/main/docs/API.md) on GitHub.
 
 ## Commands
 

@@ -1,4 +1,4 @@
-local addonName, ns = ...
+local _, ns = ...
 
 -- What an item is worth when sold: to a vendor, or on the auction house when the Auctionator addon is
 -- installed and has seen the item.
@@ -60,19 +60,35 @@ function Prices.getItemName(itemId)
     return getItemDetails(itemId) or ns.Database.getItemField(itemId, "name") or ("Item " .. itemId)
 end
 
----@return boolean hasAuctionData Auctionator is installed and can be asked for prices
+-- Auction prices come from integrations (Integrations.lua) of the kind "prices": Auctionator's, or another addon's,
+-- asked in order. The vendor's price is always there underneath.
+---@class PricesProvider
+---@field getPrice fun(itemId: number): number? Its lowest known auction price in copper; nil when it knows none
+ns.Integrations.defineKind("prices", {
+    policy = "chain",
+    label = "Auction prices",
+    required = { "getPrice" },
+    -- (what a kill is worth is worked out from prices: again, when the addons giving them change)
+    onChange = function()
+        ns.Profit.reset()
+    end,
+    outside = { getPrice = { answer = ns.Integrations.Clean.copper } },
+})
+
+---@return boolean hasAuctionData An addon that knows auction prices is in play
 function Prices.hasAuctionData()
-    local api = Auctionator and Auctionator.API and Auctionator.API.v1
-    return (api and api.GetAuctionPriceByItemID) ~= nil
+    return #ns.Integrations.getActive("prices") > 0
 end
 
----@return number? price Lowest known auction price in copper, nil without Auctionator or without a scan
+---@return number? price Lowest known auction price in copper, nil without an auction addon or without a scan
 function Prices.getAuctionPrice(itemId)
-    if not Prices.hasAuctionData() then
-        return nil
+    for _, provider in ipairs(ns.Integrations.getActive("prices")) do
+        local price = ns.Integrations.call(provider, "getPrice", itemId)
+        if type(price) == "number" and price >= 0 then
+            return price
+        end
     end
-    local isSuccess, price = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, addonName, itemId)
-    return isSuccess and type(price) == "number" and price or nil
+    return nil
 end
 
 ---Value of one item in copper: the auction price after the house's cut when it beats the vendor, else the

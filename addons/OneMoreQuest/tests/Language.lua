@@ -394,31 +394,31 @@ test("translation addons work only in their language; one with a narration only 
     end
     -- An English voice pack: a narration only, no texts
     local isEnglishPlaying = false
-    ns.QuestText.register({
-        name = "EnglishVoices",
+    OneMoreQuestAPI.GetInterface(1).RegisterIntegration({
+        id = "EnglishVoices",
+        by = "EnglishVoices",
         label = "English Voices",
-        language = "en",
-        detect = function()
-            return true
-        end,
-        voice = {
-            isOn = function()
-                return true
-            end,
-            start = function() end,
-            hasRecording = function(questId)
-                return questId == 301
-            end,
-            getState = function()
-                return isEnglishPlaying and "playing" or "idle"
-            end,
-            play = function()
-                isEnglishPlaying = true
-            end,
-            queue = function() end,
-            stop = function()
-                isEnglishPlaying = false
-            end,
+        providers = {
+            voice = {
+                language = "en",
+                isOn = function()
+                    return true
+                end,
+                start = function() end,
+                hasRecording = function(questId)
+                    return questId == 301
+                end,
+                getState = function()
+                    return isEnglishPlaying and "playing" or "idle"
+                end,
+                play = function()
+                    isEnglishPlaying = true
+                end,
+                queue = function() end,
+                stop = function()
+                    isEnglishPlaying = false
+                end,
+            },
         },
     })
     ns.settings.language = "en"

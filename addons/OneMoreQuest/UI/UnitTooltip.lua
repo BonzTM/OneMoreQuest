@@ -45,7 +45,7 @@ end
 ---@class UnitTooltipQuest
 ---@field questId number
 ---@field title string "[12] Plainstrider Menace"
----@field lines { text: string, chance: number?, isDone: boolean, kind: string }[] What the creature gives towards it:
+---@field lines { text: string, label: string, fulfilled: number, required: number, chance: number?, isDone: boolean, kind: string }[] What the creature gives towards it:
 
 ---@return boolean isTold Which quest a creature is for may be told (Spoilers' "creatures": always, after the first
 ---kill of one, or never; a hint lifts it)
@@ -108,7 +108,9 @@ local function composeQuestLines(quest, questId, npcId, isSpoiling)
             local count = (objective.required or 0) > 1
                     and string.format(" %d/%d", objective.fulfilled or 0, objective.required)
                 or ""
-            line.text = (objective.shownLabel or objective.label) .. count
+            line.label = objective.shownLabel or objective.label
+            line.text = line.label .. count
+            line.fulfilled, line.required = objective.fulfilled or 0, objective.required or 0
             line.isDone = objective.isFinished == true
             lines[#lines + 1] = line
         end

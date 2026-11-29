@@ -1,11 +1,11 @@
 local _, ns = ...
 
--- A waypoint on a quest's place: TomTom's arrow when TomTom is installed, the game's own waypoint otherwise.
+-- A waypoint on a quest's place: an arrow addon's (TomTom's) when one is in play, the game's own waypoint otherwise.
 -- Set by hand from the tracker's menu, or kept on the focused quest when the settings ask for it.
 local Waypoints = {}
 ns.Waypoints = Waypoints
 
-local tomTomWaypoint -- the waypoint last given to TomTom, so it is replaced rather than piled up
+local arrowWaypoint -- { provider, handle } the waypoint last given to an arrow addon, so it is replaced, not piled up
 local isGameWaypointOurs = false -- the game's waypoint was set by this addon, so this addon may take it away
 local ourGameWaypoint -- { uiMapId, x, y } where this addon put the game's waypoint
 local SAME_SPOT = 0.0005 -- of the map's width: the game's waypoint this near ours is still ours
@@ -13,9 +13,42 @@ local followedKey -- the quest and place the waypoint follows now; it is set aga
 local lastFocusKey = "" -- the focused quest's place as last seen ("": none focused)
 local handSetFor -- that, when the player put a waypoint by hand: kept until the focus moves on (setByHand)
 
----@return boolean hasTomTom TomTom is installed and can take a waypoint
-function Waypoints.hasTomTom()
-    return type(TomTom) == "table" and type(TomTom.AddWaypoint) == "function"
+-- An arrow addon's waypoints come from integrations (Integrations.lua) of the kind "waypoints": TomTom's, or
+-- another's, one at a time. Without one, the game's own waypoint and arrow.
+---@class WaypointsProvider
+---@field set fun(uiMapId: number, x: number, y: number, title: string): any? Puts its waypoint there (0 to 1); a handle
+---to clear it by, nil when it could not
+---@field clear fun(handle: any) Takes that waypoint away
+---@field menuLabel string? The tracker menu's words for it ("Set a TomTom waypoint")
+local Clean = ns.Integrations.Clean
+ns.Integrations.defineKind("waypoints", {
+    policy = "pick",
+    label = "Waypoint arrow",
+    required = { "set", "clear" },
+    -- (the handle set answers goes back only to the same addon's clear; false, as nil, says it could not)
+    outside = {
+        set = {
+            answer = function(handle)
+                if handle == false then
+                    return nil
+                end
+                return handle
+            end,
+        },
+        clear = { answer = Clean.nothing },
+        menuLabel = { value = Clean.text(60) },
+    },
+})
+
+---@return WaypointsProvider? arrow The arrow addon in play, nil for the game's own
+local function getArrow()
+    return ns.Integrations.getActive("waypoints")[1]
+end
+
+---@return string label The tracker menu's words for setting a waypoint (in English, translated where shown)
+function Waypoints.getMenuLabel()
+    local arrow = getArrow()
+    return arrow and arrow.menuLabel or "Set a waypoint"
 end
 
 ---@return number? uiMapId, number? x, number? y Where a place is, as the map and TomTom take it (0 to 1)
@@ -72,10 +105,10 @@ end
 
 ---Takes away the waypoint this addon set, and only that one: a pin the player put down since is left alone.
 function Waypoints.clear()
-    if tomTomWaypoint and Waypoints.hasTomTom() and TomTom.RemoveWaypoint then
-        TomTom:RemoveWaypoint(tomTomWaypoint)
+    if arrowWaypoint then
+        ns.Integrations.call(arrowWaypoint[1], "clear", arrowWaypoint[2])
     end
-    tomTomWaypoint = nil
+    arrowWaypoint = nil
     if isGameWaypointStillOurs() and C_Map.ClearUserWaypoint then
         C_Map.ClearUserWaypoint()
     end
@@ -96,16 +129,11 @@ function Waypoints.set(entry, place)
         return false
     end
     Waypoints.clear()
-    if Waypoints.hasTomTom() then
-        tomTomWaypoint = TomTom:AddWaypoint(uiMapId, x, y, {
-            title = entry.title,
-            from = ns.ADDON_TITLE,
-            persistent = false,
-            minimap = true,
-            world = true,
-            crazy = true,
-        })
-        return tomTomWaypoint ~= nil
+    local arrow = getArrow()
+    if arrow then
+        local handle = ns.Integrations.call(arrow, "set", uiMapId, x, y, entry.title)
+        arrowWaypoint = handle ~= nil and { arrow, handle } or nil
+        return handle ~= nil
     end
     local canSet = C_Map.SetUserWaypoint
         and UiMapPoint

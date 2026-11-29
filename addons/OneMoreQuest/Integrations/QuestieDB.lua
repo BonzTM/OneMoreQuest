@@ -16,16 +16,27 @@ local function getStatus()
     return notice and ns.L("%s: it reads its raw data, which is slower. Install a QuestieDB release.", notice) or nil
 end
 
-ns.Compatibility.register({
-    name = "QuestieDB",
+ns.Integrations.register({
+    id = "QuestieDB",
     label = "QuestieDB",
+    addon = "QuestieDB",
+    isRequired = true, -- (no QuestieDB, no OneMoreQuest: listed, never switched off)
     about = "The quest database: where quests start, what they ask, where their mobs and items are.",
     getStatus = getStatus,
-    -- Once a session, in the chat, when something needs the player's attention
-    onLoginSettled = function()
-        local status = getStatus()
-        if status and ns.print then
-            ns.print("QuestieDB: " .. status)
-        end
+    detect = function()
+        return ns.Database.isAvailable()
     end,
+    providers = {
+        -- Its dungeons, the first source of them: the others join theirs to these by name
+        questData = { name = "QuestieDB", order = 10, isPrimary = true, getDungeons = ns.Database.getQuestieDungeons },
+        moments = {
+            -- Once a session, in the chat, when something needs the player's attention
+            onLoginSettled = function()
+                local status = getStatus()
+                if status and ns.print then
+                    ns.print("QuestieDB: " .. status)
+                end
+            end,
+        },
+    },
 })

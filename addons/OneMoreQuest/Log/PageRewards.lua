@@ -25,6 +25,25 @@ local function showRewardTooltip(button, item)
 end
 
 local XP_ICON = "Interface\\Icons\\XP_Icon"
+local QUALITY_BORDER = "Interface\\Common\\WhiteIconFrame" -- the game's item border, tinted by the item's quality
+
+---@return table? color An item quality's colour from Uncommon up (as the game rims those items), nil below
+local function getQualityColor(quality)
+    return quality and quality >= 2 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality] or nil
+end
+
+---@return number? quality A reward's quality: as the game gave it with the reward, else the item's own when known
+local function getRewardQuality(item)
+    if item.quality or not item.itemId then
+        return item.quality
+    end
+    local getItemInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo -- luacheck: ignore 113 (an older client's fallback)
+    if not getItemInfo then
+        return nil
+    end
+    local _, _, quality = getItemInfo(item.itemId)
+    return quality
+end
 
 local REWARD_ICON_SIZE, REWARD_GAP = 30, 5
 local MONEY_ICON = "Interface\\Icons\\INV_Misc_Coin_01" -- the coins the game's own quest rewards show
@@ -55,6 +74,10 @@ local function acquireRewardIcon(index)
         button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
         button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
         button.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) -- trims the icon's own border
+        button.border = button:CreateTexture(nil, "OVERLAY")
+        button.border:SetAllPoints(button)
+        button.border:SetTexture(QUALITY_BORDER)
+        button.border:Hide()
         local hover = button:CreateTexture(nil, "HIGHLIGHT")
         hover:SetAllPoints(button.icon)
         hover:SetColorTexture(1, 1, 1, 0.18)
@@ -119,6 +142,12 @@ do
         strip.iconCount = strip.iconCount + 1
         local button = acquireRewardIcon(strip.iconCount)
         button.icon:SetTexture(texture)
+        -- An item's border in its quality's colour, as the game rims its items (none for a common one)
+        local color = item and getQualityColor(getRewardQuality(item))
+        button.border:SetShown(color ~= nil)
+        if color then
+            button.border:SetVertexColor(color.r, color.g, color.b)
+        end
         button.count:SetText(count and count > 1 and count or "")
         button.item, button.tooltipText = item, tooltipText
         placeInStrip(button, REWARD_ICON_SIZE)
@@ -166,7 +195,8 @@ do
         end
         if #rewards.choices > 0 then
             strip.x = strip.x + 4
-            addStripText(ns.L(strip.x > strip.left + 4 and "or one of" or "Choose one"), true)
+            -- (one of these as well as what comes before: never "or", which read as the experience or an item)
+            addStripText(ns.L("Choose one"), true)
             for _, item in ipairs(rewards.choices) do
                 addStripIcon(item.texture, item, item.count)
             end
@@ -295,7 +325,7 @@ end
 
 ---@return number[] color The rim round a reward's icon: its quality's colour from Uncommon up, else the page's dark rim
 local function getPrizeRimColor(quality)
-    local color = quality and quality >= 2 and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+    local color = getQualityColor(quality)
     if not color then
         return { 0.42, 0.29, 0.15 }
     end

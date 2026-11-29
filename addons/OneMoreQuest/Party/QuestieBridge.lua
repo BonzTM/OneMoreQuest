@@ -840,3 +840,28 @@ end
 
 QuestieBridge.PREFIX = PREFIX
 QuestieBridge.getHash = getHash
+
+-- A channel of its own for the group's progress (Comms.lua), which the player may switch off: with Questie itself
+-- running here it stands aside, as Questie talks for itself
+ns.Integrations.register({
+    id = "OneMoreQuest:QuestieParty",
+    label = "Questie (party)",
+    about = "Groups mixing OneMoreQuest and Questie players see one another's quest counts, in Questie's own messages.",
+    detect = function()
+        return not isQuestieRunning()
+    end,
+    getStatus = function()
+        return isQuestieRunning() and ns.L("Questie is on here and talks for itself.") or nil
+    end,
+    providers = {
+        partySync = {
+            prefix = PREFIX,
+            create = QuestieBridge.create,
+            handleMessage = QuestieBridge.handleMessage,
+            sendLog = QuestieBridge.sendLog,
+            sendQuest = QuestieBridge.sendQuest,
+            sendRemoval = QuestieBridge.sendRemoval,
+            requestLogs = QuestieBridge.requestLogs,
+        },
+    },
+})

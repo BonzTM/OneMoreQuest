@@ -1026,14 +1026,19 @@ local SPARE_MARK = { kind = "giver", questId = 0, lines = { "" }, isFocused = fa
 ---dressed as a quest to pick up (what most of a far view's marks are), its hidden parts let go, and put away. Zooming
 ---out to a continent asks for a hundred marks at once; made and dressed in that one drawing they were most of its
 ---longest frame. A mark made ahead and then given a quest to pick up asks almost nothing of the game.
+---@param count number? How many at once (SPARE_AT_ONCE by default)
+---@param isAhead boolean? Made before the map's first drawing (MapMarks.warmUp): on its pin layer, made now
 ---@return boolean isMade
-function MapMarks.makeSpareButtons(map)
+function MapMarks.makeSpareButtons(map, count, isAhead)
     MapMarks.useMap(map)
     local pool, drawn = State.pools.marks, State.drawn
-    if #pool >= SPARE_MARKS or not drawn.isPinned or not drawn.pinLayer then
+    if isAhead and not drawn.pinLayer and map.GetCanvas and map:GetCanvas() then
+        ensurePinLayers(map, map:GetCanvas())
+    end
+    if #pool >= SPARE_MARKS or not (drawn.isPinned or isAhead) or not drawn.pinLayer then
         return false
     end
-    for _ = 1, SPARE_AT_ONCE do
+    for _ = 1, count or SPARE_AT_ONCE do
         local button = MapMarks.createMarkButton()
         button.omqParent = drawn.pinLayer
         button:SetParent(drawn.pinLayer)
@@ -1198,6 +1203,42 @@ local function followMapZoom(map, drawn, canvasScale)
             queueZoomRedraw(map, drawn)
         end
     end
+end
+
+-- Before the map's first opening: its marks made a few at a time while nothing else happens, so the first drawing
+-- finds them made (its longest frame was making a hundred and more marks, thousands of the game's calls)
+local WARM_UP = { delaySeconds = 8, stepSeconds = 0.05, perStep = 10, busyRetrySeconds = 2 }
+
+---Makes the world map's marks ahead, a few seconds after login, ten at a time, with the map closed, out of a fight and
+---standing still (walking, the minimap and the tracker have their own work); the map opened meanwhile, its own
+---drawing takes over (and makes the rest ahead as it stays open: warmAhead).
+function MapMarks.warmUp()
+    if not C_Timer or not C_Timer.After then
+        return
+    end
+    local function step()
+        local map = WorldMapFrame
+        if not map or map:IsShown() then
+            return
+        end
+        local isBusy = (InCombatLockdown and InCombatLockdown()) or (IsPlayerMoving and IsPlayerMoving())
+        if isBusy then
+            C_Timer.After(WARM_UP.busyRetrySeconds, step)
+            return
+        end
+        if
+            ns.Timing.measure(
+                "marks made before the first opening",
+                MapMarks.makeSpareButtons,
+                map,
+                WARM_UP.perStep,
+                true
+            )
+        then
+            C_Timer.After(WARM_UP.stepSeconds, step)
+        end
+    end
+    C_Timer.After(WARM_UP.delaySeconds, step)
 end
 
 ---@return boolean canWarm A joined-up map open and still, out of a fight: the quests to pick up of the zones round it

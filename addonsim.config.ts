@@ -3,8 +3,9 @@
 import { defineProject } from "addonsim";
 
 export default defineProject({
-  // Our addons: discovered from here, before the game's AddOns folder (OneMoreQuest there is a junction to this one)
-  addons: ["addons/OneMoreQuest"],
+  // Our addons: discovered from here, before the game's AddOns folder (OneMoreQuest there is a junction to this one);
+  // and the public API's example addon (docs/API.md), loaded by the scenario that names it
+  addons: ["addons/OneMoreQuest", "tools/examples/OneMoreQuest_Example"],
   // From the game's AddOns folder: the quest database OneMoreQuest is built on, and a neighbour it works with
   installed: ["QuestieDB", "ForeverDungeonJournal"],
   // What loads when a scenario names nothing (--@addons)

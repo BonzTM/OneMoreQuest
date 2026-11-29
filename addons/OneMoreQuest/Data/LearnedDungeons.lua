@@ -139,12 +139,9 @@ end
 
 -- What was learned by playing is a quest provider too, asked after QuestieDB and the DungeonJournal addon: the
 -- dungeons, with their way in, and for a quest QuestieDB files nowhere, the dungeon it was seen done in
-ns.Database.registerProvider({
+local learnedProvider = {
     name = "Learned",
     order = 30,
-    isAvailable = function()
-        return ns.settings ~= nil
-    end,
     questFields = { zoneOrSort = true },
     getQuestField = function(questId, field)
         local instanceId = field == "zoneOrSort" and getQuestInstanceId(questId)
@@ -166,6 +163,15 @@ ns.Database.registerProvider({
         end)
         return list
     end,
+}
+ns.Integrations.register({
+    id = "OneMoreQuest:Learned",
+    label = "Learned while playing",
+    isInternal = true, -- (OneMoreQuest's own: not listed with the addons it works with)
+    detect = function()
+        return ns.settings ~= nil
+    end,
+    providers = { questData = learnedProvider },
 })
 
 ---@return number? instanceId, string? name, boolean? isRaid The dungeon or raid instance the player is in, when the
