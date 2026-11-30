@@ -401,37 +401,33 @@ test("an item players make says how to get it: the profession, and the player's 
     ns.Availability.getSkillRank = function(skillId)
         return ranks[skillId] or 0
     end
-    expectEqual(
-        ns.Crafting.describe(9001),
-        "Made with Alchemy · get it from a crafter or the Auction House",
-        "no alchemy: where to get it"
-    )
+    local function findWay(ways, kind)
+        for _, way in ipairs(ways) do
+            if way.kind == kind then
+                return way
+            end
+        end
+        return nil
+    end
+    expectEqual(ns.Crafting.describeRecipe(9001), "Alchemy · get it from a crafter", "no alchemy: where to get it")
     ranks[171] = 165
     expectEqual(
-        ns.Crafting.describe(9001),
-        "Made with Alchemy · you can make it if you know the recipe (skill 165)",
+        ns.Crafting.describeRecipe(9001),
+        "Alchemy · you can make it if you know the recipe (skill 165)",
         "an alchemist: they can make it"
     )
     ranks[164] = 90
-    expectEqual(
-        ns.Crafting.describe(9002),
-        "Made with Blacksmithing 125 · you have 90",
-        "not skilled enough yet: how far"
-    )
-    expectEqual(ns.Crafting.describe(7001), nil, "an item no one makes")
+    expectEqual(ns.Crafting.describeRecipe(9002), "Blacksmithing 125 · you have 90", "not skilled enough yet: how far")
+    expectEqual(ns.Crafting.describeRecipe(7001), nil, "an item no one makes")
     -- With Auctionator's price: what it costs, for one who cannot make it
     local savedPrice = ns.Prices.getAuctionPrice
     ns.Prices.getAuctionPrice = function(itemId)
         return itemId == 9002 and 12050 or nil
     end
     ranks[164] = nil
-    expectEqual(
-        ns.Crafting.describe(9002),
-        "Made with Blacksmithing 125 · get it from a crafter, or about "
-            .. ns.Widgets.formatMoney(12050)
-            .. " at the Auction House",
-        "the auction price"
-    )
+    local ways = ns.Location.getWaysToGet(9002)
+    expectEqual(findWay(ways, "make") ~= nil, true, "made")
+    expectEqual(findWay(ways, "auction").price, 12050, "and its auction price")
     ns.Prices.getAuctionPrice = savedPrice
     -- The profession window lists the recipe: known from then on
     ranks[171] = 165
@@ -451,7 +447,7 @@ test("an item players make says how to get it: the profession, and the player's 
     end
     expectEqual(ns.Crafting.readProfessionWindow(), true, "a recipe learnt from the window")
     expectEqual(ns.Crafting.readProfessionWindow(), false, "and not again")
-    expectEqual(ns.Crafting.describe(9001), "Made with Alchemy · you know the recipe", "known: said so")
+    expectEqual(ns.Crafting.describeRecipe(9001), "Alchemy · you know the recipe", "known: said so")
     GetTradeSkillLine, GetNumTradeSkills, GetTradeSkillInfo, GetTradeSkillItemLink =
         savedLine, savedCount, savedInfo, savedLink
     ns.settings.knownRecipes = nil
@@ -476,8 +472,8 @@ test("an item players make says how to get it: the profession, and the player's 
         return 12050
     end
     expectEqual(
-        ns.Crafting.describe(9001),
-        "Made with Alchemy · you know the recipe · about " .. ns.Widgets.formatMoney(12050) .. " at the Auction House",
+        findWay(ns.Location.getWaysToGet(9001), "auction").count,
+        1,
         "known, and its price to buy rather than make"
     )
     ns.Prices.getAuctionPrice = savedPrice2
@@ -492,27 +488,15 @@ test("an item players make says how to get it: the profession, and the player's 
             return bags + (includeBank and bank or 0)
         end,
     }, { __index = savedItem })
-    expectEqual(
-        ns.Crafting.describe(9001, 4),
-        "Made with Alchemy · you know the recipe · about "
-            .. ns.Widgets.formatMoney(7399 * 4)
-            .. " for 4 at the Auction House",
-        "four still needed: priced for four"
-    )
+    expectEqual(findWay(ns.Location.getWaysToGet(9001, 4), "auction").count, 4, "four still needed: priced for four")
     bank = 2
-    expectEqual(
-        ns.Crafting.describe(9001, 4),
-        "Made with Alchemy · you know the recipe · about "
-            .. ns.Widgets.formatMoney(7399 * 2)
-            .. " for 2 at the Auction House · 2 in your bank",
-        "two in the bank: the other two priced"
-    )
+    ways = ns.Location.getWaysToGet(9001, 4)
+    expectEqual(findWay(ways, "auction").count, 2, "two in the bank: the other two priced")
+    expectEqual(findWay(ways, "bank").count, 2, "and the bank's said")
     bank = 5
-    expectEqual(
-        ns.Crafting.describe(9001, 4),
-        "Made with Alchemy · you know the recipe · 5 in your bank",
-        "the bank has enough: no price"
-    )
+    ways = ns.Location.getWaysToGet(9001, 4)
+    expectEqual(findWay(ways, "auction"), nil, "the bank has enough: no price")
+    expectEqual(findWay(ways, "bank").count, 5, "five waiting")
     C_Item = savedItem
     ns.Prices.getAuctionPrice = savedPrice2
     C_TradeSkillUI = savedUi
@@ -523,12 +507,82 @@ test("an item players make says how to get it: the profession, and the player's 
     LibQuestieDB.Item.IdsByName = function(name)
         return name == "Lesser Troll's Blood Elixir" and { 9001 } or nil
     end
-    local _, text, isCrafted = ns.Location.getObjectiveInfo(201, "item", 9, "Lesser Troll's Blood Elixir")
-    expectEqual(text, "Made with Alchemy · you can make it if you know the recipe (skill 165)", "found by its name")
-    expectEqual(isCrafted, true, "and marked as made, so the page says this instead of where")
+    local _, text, otherwiseItemId = ns.Location.getObjectiveInfo(201, "item", 9, "Lesser Troll's Blood Elixir")
+    expectEqual(otherwiseItemId, 9001, "found by its name, and made: the page says how instead of where")
+    expectEqual(text, nil, "no words of a source")
     LibQuestieDB.Item.IdsByName = savedIdsByName
     -- The real table holds the game's crafted items: the troll's blood elixir is alchemy's
     expectEqual(ns.CraftedItems[3388][1], 171, "Lesser Troll's Blood Elixir is made with Alchemy")
+end)
+
+test("an item a vendor sells or a profession makes is bought or made, not hunted", function()
+    local ns = createAddon()
+    -- The Wolf Fang of "Two Fronts" drops from Silverpine's wolves; let two vendors sell it, one of each side
+    local item = { class = 0, vendors = { 9005, 9003 } } -- Captain Vance (Alliance), Deathguard Morris (Horde)
+    local savedGet = LibQuestieDB.Item.Get
+    LibQuestieDB.Item.Get = function(id, field)
+        if id == 7001 and item[field] ~= nil then
+            return item[field]
+        end
+        if id == 3388 and field == "npcDrops" then
+            return { 5002 }
+        end
+        return savedGet(id, field)
+    end
+
+    local places, _, otherwiseItemId = ns.Location.getObjectiveInfo(301, "item", 1)
+    local buy = ns.Location.getWaysToGet(7001)[1]
+    expectEqual(buy.kind .. ":" .. buy.vendorId, "buy:9003", "the vendor the Horde player can buy from, not the wolves")
+    expectEqual(otherwiseItemId, 7001, "told as no spoiler")
+    expectEqual(#places, 1, "the vendor's place alone, not the other side's vendor's")
+    expectEqual(places[1].x, 30, "Deathguard Morris's")
+    expectEqual(#ns.Drops.getZones(7001), 0, "no creature to hunt")
+    expectEqual(ns.Drops.isHuntedFrom(7001, 5002), false, "nor a line on the wolves' nameplates")
+    -- With an auction addon's price, buying it there too, for as many as the quest still asks for
+    local savedPrice = ns.Prices.getAuctionPrice
+    ns.Prices.getAuctionPrice = function(itemId)
+        return itemId == 7001 and 1250 or nil
+    end
+    local auction = ns.Location.getWaysToGet(7001, 3)[2]
+    expectEqual(
+        auction.kind .. ":" .. auction.count .. ":" .. auction.price,
+        "auction:3:1250",
+        "the Auction House's price, for the three still to get"
+    )
+    ns.Prices.getAuctionPrice = savedPrice
+
+    item.vendors = { 9005, 9003, 9001 }
+    local morePlaces = ns.Location.getObjectiveInfo(301, "item", 1)
+    expectEqual(ns.Location.getWaysToGet(7001)[1].otherCount, 1, "the others that sell it are said too")
+    expectEqual(#morePlaces, 2, "and both marked")
+
+    -- A herb: where its nodes grow, said, not marked
+    item.vendors, item.objectDrops = nil, { 1618 }
+    ns.GatheringNodes = { herb = { 1618 }, ore = {} }
+    local savedObjectGet = LibQuestieDB.Object.Get
+    LibQuestieDB.Object.Get = function(id, field)
+        if id == 1618 and field == "spawns" then
+            return { [85] = { { 50, 50 } } }
+        end
+        return savedObjectGet(id, field)
+    end
+    local herbPlaces = ns.Location.getObjectiveInfo(301, "item", 1)
+    local gather = ns.Location.getWaysToGet(7001)[1]
+    expectEqual(gather.kind .. ":" .. gather.zoneNames[1], "gather:Tirisfal Glades", "the zone its nodes grow in")
+    expectEqual(#herbPlaces, 0, "no node marked")
+    LibQuestieDB.Object.Get, item.objectDrops = savedObjectGet, nil
+
+    item.vendors = { 9005 }
+    local _, dropText = ns.Location.getObjectiveInfo(301, "item", 1)
+    expectEqual(dropText, "Drops from Silverpine Wolf", "sold only by the other side: hunted as before")
+
+    item.vendors, item.class = { 9003 }, 12
+    expectEqual(ns.Drops.getNpcIds(7001)[1], 5002, "a quest's own item keeps its drops whoever sells it")
+
+    -- Made with Alchemy (CraftedItems), dropped now and then by the wolves: made, not hunted
+    expectEqual(#ns.Drops.getNpcIds(3388), 0, "a crafted item has no creature to hunt")
+    expectEqual(ns.Drops.isGotOtherwise(3388), true, "it is got otherwise")
+    LibQuestieDB.Item.Get = savedGet
 end)
 
 test("a crafted item's price on the quest page is for how many the quest still asks for", function()
@@ -554,15 +608,8 @@ test("a crafted item's price on the quest page is for how many the quest still a
     state.questLog[9400] = { isComplete = false, objectives = { itemObjective(1, 4) } }
     local entry = ns.Model.composeEntry(9400, ns.Model.getPlayer())
     local details = ns.LogQuestPage.composeObjectiveDetails(entry)
-    expectEqual(
-        details[1].sourceText:find(
-            "about " .. ns.Widgets.formatMoney(7399 * 3) .. " for 3 at the Auction House",
-            1,
-            true
-        ) ~= nil,
-        true,
-        "1 of 4 made: the other three priced"
-    )
+    local auction = details[1].ways[2]
+    expectEqual(auction.kind .. ":" .. auction.count, "auction:3", "1 of 4 made: the other three priced")
     Quest.Get, ns.Prices.getAuctionPrice = savedQuest, savedPrice
 end)
 

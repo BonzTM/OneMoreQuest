@@ -178,6 +178,55 @@ test("quests on the not-in-the-game list are never offered", function()
     ns.HiddenQuests[501] = true
     expectEqual(getQuest(getAvailableQuests(ns, TIRISFAL), 501), nil, "hidden quest")
     expectEqual(ns.HiddenQuests[787], true, "the list ships with Questie's entries")
+    expectEqual(ns.HiddenQuests[7790], nil, "but not those Questie offers on Forever (River Ends)")
+end)
+
+test("an unlisted quest waits for its giver, and is not noted as missed when the giver offers it", function()
+    local ns = createAddon()
+    expectEqual(ns.UnlistedQuests[8193], true, "the fishing tournament's (Questie's HIDE_ON_MAP)")
+    expectEqual(ns.UnlistedQuests[93928], true, "one Questie calls not in the game that the traces saw turned in")
+    expectEqual(ns.HiddenQuests[93928], nil, "so not with the quests that are not in the game")
+    ns.UnlistedQuests[501] = true
+    expectEqual(ns.Availability.isEligible(501, ns.Availability.getPlayer()), false, "not listed of itself")
+
+    local uiMapId = ns.Database.getUiMapId(TIRISFAL)
+    C_QuestLine = {
+        RequestQuestLinesForMap = function() end,
+        GetAvailableQuestLines = function(mapId)
+            if mapId ~= uiMapId then
+                return {}
+            end
+            return {
+                { questID = 501, questName = "Unlisted", x = 0.3, y = 0.3, isHidden = false, startMapID = uiMapId },
+            }
+        end,
+    }
+    ns.Availability.prepare()
+    expectEqual(getQuest(getAvailableQuests(ns, TIRISFAL), 501) ~= nil, true, "listed once the game offers it")
+    expectEqual(ns.settings.missedQuests[501], nil, "and not noted: it was left out by design")
+    C_QuestLine = nil
+    ns.UnlistedQuests[501] = nil
+end)
+
+test("a giver offering a quest the game said it lacks brings it back, for good", function()
+    local ns = createAddon()
+    ns.settings.questsNotInGame = { [ns.QuestState.getBuild()] = { [93862] = true } }
+    expectEqual(ns.QuestState.isMissingFromGame(93862), true, "missing, by the game's answer")
+    expectEqual(ns.QuestState.notePresent(93862), true, "a giver offered it")
+    expectEqual(ns.QuestState.isMissingFromGame(93862), false, "so it is there")
+    expectEqual(ns.QuestState.notePresent(93862), false, "noted once")
+    expectEqual(ns.QuestState.notePresent(501), false, "a quest never missing changes nothing")
+
+    -- A later session asks the game again, and its request fails again: the giver's word stands
+    local savedRequest, savedHave = C_QuestLog.RequestLoadQuestByID, HaveQuestData
+    C_QuestLog.RequestLoadQuestByID = function() end
+    HaveQuestData = function()
+        return false
+    end
+    ns.QuestState.checkExists(93862)
+    expectEqual(ns.QuestState.handleQuestDataLoaded(93862, false), false, "a failed request is not news")
+    expectEqual(ns.QuestState.isMissingFromGame(93862), false, "still there")
+    C_QuestLog.RequestLoadQuestByID, HaveQuestData = savedRequest, savedHave
 end)
 
 test("finishing a quest opens the next and removes the finished one", function()
@@ -999,17 +1048,27 @@ test("an objective with no place says what can be done instead: the bank, the Au
             return includeBank and 1 or 0
         end,
     }, { __index = savedItem })
-    local text = ns.LogQuestPage.composeWaysToGet({
+    local rows = ns.LogQuestPage.composeUnplacedRows({
         objective = { type = "item", label = "Wool Cloth" },
         itemId = 9002,
         stillNeeded = 3,
     })
-    expectEqual(text:find("1 in your bank", 1, true) ~= nil, true, "what waits in the bank")
-    expectEqual(text:find("for 2 at the Auction House", 1, true) ~= nil, true, "the rest at the Auction House")
-    expectEqual(text:find("Point at it", 1, true) ~= nil, true, "and where the quest's words are")
+    expectEqual(
+        rows[1].way .. ":" .. rows[1].lines[1],
+        "auction:2 for about " .. ns.Widgets.formatMoney(12050 * 2),
+        "the rest at the Auction House"
+    )
+    expectEqual(rows[2].way .. ":" .. rows[2].lines[1], "bank:1 waiting", "what waits in the bank")
+    local whereLines = table.concat(rows[3].lines, "\n")
+    expectEqual(whereLines:find("Point at it", 1, true) ~= nil, true, "and where the quest's words are")
     local bare =
-        ns.LogQuestPage.composeWaysToGet({ objective = { type = "monster", label = "Korrak the Bloodrager slain" } })
-    expectEqual(bare:find("does not say where", 1, true) ~= nil, true, "nothing known: why there is no mark")
+        ns.LogQuestPage.composeUnplacedRows({ objective = { type = "monster", label = "Korrak the Bloodrager slain" } })
+    expectEqual(#bare, 1, "nothing known: one row")
+    expectEqual(
+        table.concat(bare[1].lines, "\n"):find("does not say where", 1, true) ~= nil,
+        true,
+        "why there is no mark"
+    )
     ns.Prices.getAuctionPrice, C_Item = savedPrice, savedItem
 end)
 

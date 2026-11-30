@@ -1,0 +1,23 @@
+{
+  "summary": "A quest's To do laid out anew: every way to do an objective on a row of its own, and things you buy, make or gather no longer sent after every creature that might drop them.",
+  "highlights": [
+    {
+      "picture": "todo-ways",
+      "title": "Buy it or make it",
+      "text": "A Healing Potion is bought or made, not hunted: the To do names the nearest vendor you can buy it from and how many others sell it, marked on the map, and the profession that makes it with its badge. The hundreds of creatures that drop one now and then are gone from the page and the map.",
+      "alt": "The quest page of Liquid Stone: the Healing Potion's Buy row with Balai Lok'Wein and six other vendors, its Make row with the First Aid badge, and the Lesser Invisibility Potion made with Alchemy."
+    },
+    {
+      "picture": "todo-gather",
+      "title": "Herbs, ore and goods",
+      "text": "Something sold in nearly every town says what kind of vendor has it. A herb or ore says where it grows, the nearest zones first, without burying the map in nodes.",
+      "alt": "The quest page of My First Alchemy Set: Empty Vials bought from any Trade Supplies or Alchemy Supplies, Peacebloom and Silverleaf gathered in the Barrens, Durotar and Mulgore or bought from Hula'mahi."
+    },
+    {
+      "picture": "quest-page",
+      "title": "Where it drops, zone by zone",
+      "text": "Each way to do an objective is a row of its own, led by the game's icon: Hunt lists the zones a drop is found in, their levels in their difficulty colours and a dungeon's swirl, each creature with its chance in its colour on the map, and the kills still to go.",
+      "alt": "The quest page of Hearts of Zeal: Hunt with Scarlet Monastery and Tirisfal Glades, their levels coloured, their creatures with drop chances, and the kill bar."
+    }
+  ]
+}

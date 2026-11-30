@@ -138,7 +138,8 @@ end
 
 ---A part of the page that can be folded away: a ruled row with a chevron, a title and a short note.
 ---@param isOpenByDefault boolean Whether the part starts open
----@param showHelp fun(button: table)? Fills a tooltip that explains the part; it gets a "?" after the title
+---@param showHelp fun(button: table)? Fills a tooltip that explains the part, shown while the row is pointed at (as the
+---game's character sheet explains a stat: no mark of its own)
 ---@return number y Below the row
 ---@return boolean isOpen Whether the part's content should follow
 local function addFold(y, name, questId, title, noteText, isOpenByDefault, showHelp)
@@ -149,7 +150,7 @@ local function addFold(y, name, questId, title, noteText, isOpenByDefault, showH
     State.detail:addRect(PADDING, y, width, 1, { 0.42, 0.29, 0.14, 0.75 })
     State.detail:addRect(PADDING, y + 1, width, 1, { 1, 0.95, 0.8, 0.45 })
     State.detail:addIcon(PADDING, y + 9, 11, MEDIA .. (isOpen and "ChevronDown" or "ChevronRight"), COLORS.softInk)
-    local _, titleWidth = State.detail:addText(
+    State.detail:addText(
         title,
         PADDING + 17,
         y + 6,
@@ -164,17 +165,7 @@ local function addFold(y, name, questId, title, noteText, isOpenByDefault, showH
             isSingleLine = true,
         })
     end
-    if not showHelp then
-        State.detail:addButton(PADDING - 4, y + 1, width + 8, 28, toggleFold, fold)
-        return y + 32, isOpen
-    end
-    -- The help mark has the row to itself where it stands; the rest of the row still folds
-    local helpLeft = PADDING + 17 + titleWidth + 7
-    -- The game's own gold "i" in its rim (its announcements'), level with the title
-    State.detail:addIcon(helpLeft, y + 6, 18, { atlas = "glueannouncementpopup-icon-info" })
-    State.detail:addButton(PADDING - 4, y + 1, helpLeft - PADDING + 2, 28, toggleFold, fold)
-    State.detail:addButton(helpLeft - 2, y + 4, 19, 22, nil, nil, showHelp)
-    State.detail:addButton(helpLeft + 19, y + 1, PADDING + width + 4 - helpLeft - 19, 28, toggleFold, fold)
+    State.detail:addButton(PADDING - 4, y + 1, width + 8, 28, toggleFold, fold, showHelp)
     return y + 32, isOpen
 end
 

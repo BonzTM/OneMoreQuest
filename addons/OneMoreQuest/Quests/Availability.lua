@@ -292,10 +292,9 @@ end
 ---a kind the settings leave out (isLeftOutBySettings).
 local function isForCharacter(questId, player)
     -- (Questie's list hides every event quest all year, as Questie shows each only while its event runs: one whose
-    -- event runs now is offered, Events says)
-    if
-        (ns.HiddenQuests[questId] and not ns.Events.isQuestOffered(questId)) or ns.QuestState.isMissingFromGame(questId)
-    then
+    -- event runs now is offered, Events says. An unlisted quest is listed once its giver offers it: addGameOffers.)
+    local isHidden = ns.HiddenQuests[questId] or ns.UnlistedQuests[questId]
+    if (isHidden and not ns.Events.isQuestOffered(questId)) or ns.QuestState.isMissingFromGame(questId) then
         return false -- not really in the game (the game itself said so, for the second)
     end
     if isLeftOutBySettings(questId) then
@@ -1235,7 +1234,8 @@ local function isLearnedOfferClosedSince(offer, player)
 end
 
 ---What the game itself offers here and the lists missed is added on its word, and noted, so the hole can be fixed:
----a quest the database does not have, or one its rules wrongly held back.
+---a quest the database does not have, or one its rules wrongly held back. An unlisted quest (ns.UnlistedQuests: the
+---fishing tournament's) is added, not noted: it waits for its giver to offer it by design.
 local function addGameOffers(list)
     for _, offer in ipairs(ns.GameOffers.get(list.zoneId)) do
         local questId = offer.questId
@@ -1249,7 +1249,9 @@ local function addGameOffers(list)
                     composeGameOffer(offer, list.zoneId, list.player, list.position, list.seen[questId] == true)
             end
             if quest then
-                ns.GameOffers.noteMissed(questId, quest.englishTitle or quest.title, list.zoneId, reason, offer)
+                if not ns.UnlistedQuests[questId] then
+                    ns.GameOffers.noteMissed(questId, quest.englishTitle or quest.title, list.zoneId, reason, offer)
+                end
                 addToList(list, quest)
             end
         end

@@ -68,6 +68,167 @@ function Drops.isDroppedBy(itemId, npcId)
     return false
 end
 
+-- An item a vendor sells, a profession makes or a herb or ore node gives is got so, not hunted: "bring me a Healing
+-- Potion" means buy it or make it, not kill one of the some 600 kinds of humanoid that drop one now and then, and
+-- their spawns (and the treasure chests that may hold one) only bury the map. The to do says how to get such an
+-- item instead: where its herb or ore grows, its vendors the player can deal with (not the other faction's: Ice Cold
+-- Milk has 163 vendors), the profession that makes it. A quest's own item (class 12) keeps every source: its drops
+-- are the quest's.
+local QUEST_ITEM_CLASS = 12
+local NONE = {}
+-- [itemId] = { npcIds, objectIds, vendorIds, isSold, isGotOtherwise, and what it was read from: the database's lists
+-- and the player's faction }
+local huntingCache = {}
+
+---@return number[] vendorIds The vendors the player can deal with (Database.isNpcFriendly)
+local function getFriendlyVendorIds(vendorIds)
+    local friendlyIds = {}
+    for _, vendorId in ipairs(vendorIds) do
+        if ns.Database.isNpcFriendly(vendorId) then
+            friendlyIds[#friendlyIds + 1] = vendorId
+        end
+    end
+    return friendlyIds
+end
+
+---@return { npcIds: number[], objectIds: number[], vendorIds: number[], isSold: boolean, isGotOtherwise: boolean }
+local function getHunting(itemId)
+    local get = ns.Database.getItemField
+    local npcIds, objectIds = get(itemId, "npcDrops") or NONE, get(itemId, "objectDrops") or NONE
+    local allVendorIds, class = get(itemId, "vendors") or NONE, get(itemId, "class")
+    local faction = ns.Database.getPlayerFaction()
+    local known = huntingCache[itemId]
+    -- Kept while the database gives the same (it keeps what it read; the tests change it), to the same side
+    if
+        known
+        and known.fromNpcIds == npcIds
+        and known.fromObjectIds == objectIds
+        and known.fromVendorIds == allVendorIds
+        and known.class == class
+        and known.faction == faction
+    then
+        return known
+    end
+    local isQuestItem = class == QUEST_ITEM_CLASS
+    local vendorIds = getFriendlyVendorIds(allVendorIds)
+    local isSold = not isQuestItem and #vendorIds > 0
+    local nodeIds = {}
+    for _, objectId in ipairs(objectIds) do
+        if ns.GatheringSpots and ns.GatheringSpots.getNodeKind(objectId) then
+            nodeIds[#nodeIds + 1] = objectId
+        end
+    end
+    local isGotOtherwise = not isQuestItem and (isSold or ns.Crafting.getRecipe(itemId) ~= nil or #nodeIds > 0)
+    local hunting = {
+        npcIds = isGotOtherwise and NONE or npcIds,
+        objectIds = isGotOtherwise and NONE or objectIds,
+        nodeIds = nodeIds,
+        vendorIds = vendorIds,
+        isSold = isSold,
+        isGotOtherwise = isGotOtherwise,
+        fromNpcIds = npcIds,
+        fromObjectIds = objectIds,
+        fromVendorIds = allVendorIds,
+        class = class,
+        faction = faction,
+    }
+    huntingCache[itemId] = hunting
+    return hunting
+end
+
+---@return number[] npcIds The creatures worth hunting for an item: every one that drops it, none for an item got
+---otherwise (sold, made, gathered). Not to be changed.
+function Drops.getNpcIds(itemId)
+    return getHunting(itemId).npcIds
+end
+
+---@return number[] objectIds The objects worth going to for an item: every one that holds it, none for an item got
+---otherwise (its herb and ore nodes are said in words, not marked: getNodeIds). Not to be changed.
+function Drops.getObjectIds(itemId)
+    return getHunting(itemId).objectIds
+end
+
+---@return number[] nodeIds The herb and ore nodes that give the item (GatheringSpots.getNodeKind). Not to be changed.
+function Drops.getNodeIds(itemId)
+    return getHunting(itemId).nodeIds
+end
+
+---@return boolean isSold A vendor the player can deal with sells the item, and it is not a quest's own: the vendors
+---are where to get it
+function Drops.isSold(itemId)
+    return getHunting(itemId).isSold
+end
+
+---@return number[] vendorIds The item's vendors the player can deal with (not the other faction's). Not to be changed.
+function Drops.getVendorIds(itemId)
+    return getHunting(itemId).vendorIds
+end
+
+-- An item this many vendors sell is in nearly every town (Ice Cold Milk at 84 innkeepers, grocers and butchers): what
+-- kind of vendor has it says more than any one of them, and marking them all would bury the map again
+local MIN_WIDELY_SOLD = 10
+local MAX_NAMED_KINDS = 2
+
+---@return string? kind A vendor's kind as the database's subname has it, a trailing " Vendor" left off ("General
+---Goods Vendor" and "General Goods" are one)
+local function getVendorKind(vendorId)
+    local subName = ns.Database.getNpcField(vendorId, "subName")
+    if type(subName) ~= "string" or subName == "" then
+        return nil
+    end
+    return (subName:gsub(" Vendor$", ""))
+end
+
+---@return string[] kinds The commonest kinds among the vendors, most vendors first
+local function findVendorKinds(vendorIds)
+    local counts, kinds = {}, {}
+    for _, vendorId in ipairs(vendorIds) do
+        local kind = getVendorKind(vendorId)
+        if kind then
+            if not counts[kind] then
+                kinds[#kinds + 1] = kind
+            end
+            counts[kind] = (counts[kind] or 0) + 1
+        end
+    end
+    table.sort(kinds, function(first, second)
+        if counts[first] ~= counts[second] then
+            return counts[first] > counts[second]
+        end
+        return first < second
+    end)
+    for index = #kinds, MAX_NAMED_KINDS + 1, -1 do
+        kinds[index] = nil
+    end
+    return kinds
+end
+
+---@return string[]? kinds For an item sold in nearly every town, the kinds of vendor that sell it most ("Innkeeper",
+---"General Goods"): the to do names these instead of one vendor, and the map marks none. Nil for an item few sell, or
+---none the player can deal with. Not to be changed.
+function Drops.getWidelySoldKinds(itemId)
+    local hunting = getHunting(itemId)
+    if not hunting.isSold or #hunting.vendorIds < MIN_WIDELY_SOLD then
+        return nil
+    end
+    hunting.vendorKinds = hunting.vendorKinds or findVendorKinds(hunting.vendorIds)
+    return hunting.vendorKinds
+end
+
+---@return boolean isGotOtherwise The item is bought, made or gathered, not hunted (getNpcIds is empty for it)
+function Drops.isGotOtherwise(itemId)
+    return getHunting(itemId).isGotOtherwise
+end
+
+---@return boolean isWorth The creature is worth killing for the item: one that drops it, by the database or the loot
+---table, and the item is not one got otherwise
+function Drops.isHuntedFrom(itemId, npcId)
+    if getHunting(itemId).isGotOtherwise then
+        return false
+    end
+    return Drops.getChance(itemId, npcId) ~= nil or Drops.isDroppedBy(itemId, npcId)
+end
+
 ---@class DropSource
 ---@field npcId number? For a creature
 ---@field objectId number? For an object, such as a chest or a plant
@@ -78,11 +239,12 @@ end
 ---@field places table[] Its spawn points; in a DropZone, only those in that zone
 ---@field shade number? In a DropZone: its colour there, 1 to 3, or 4 shared by the rest
 
----Each creature and object an item drops from, with its drop chance, levels and places.
+---Each creature and object worth going to for an item (getNpcIds, getObjectIds), with its drop chance, levels and
+---places.
 ---@return DropSource[] sources
 function Drops.getSources(itemId)
     local sources = {}
-    for _, npcId in ipairs(ns.Database.getItemField(itemId, "npcDrops") or {}) do
+    for _, npcId in ipairs(Drops.getNpcIds(itemId)) do
         local places = {}
         ns.Location.addNpcPlaces(places, npcId)
         sources[#sources + 1] = {
@@ -94,7 +256,7 @@ function Drops.getSources(itemId)
             maxLevel = ns.Database.getNpcField(npcId, "maxLevel"),
         }
     end
-    for _, objectId in ipairs(ns.Database.getItemField(itemId, "objectDrops") or {}) do
+    for _, objectId in ipairs(Drops.getObjectIds(itemId)) do
         local places = {}
         ns.Location.addObjectPlaces(places, objectId)
         sources[#sources + 1] = {
@@ -125,6 +287,32 @@ end
 ---@field isDungeon boolean
 ---@field distance number? Yards to its nearest place, nil on another continent
 
+---Adds a creature or object to a zone's sources. Two of the same name are one (the database has two "Abercrombie's
+---Crate" objects): their places together, the likelier chance, one line on the page and one colour on the map.
+local function addZoneSource(zone, source, places)
+    local known = zone.sourceByName[source.name]
+    if known then
+        for _, place in ipairs(places) do
+            known.places[#known.places + 1] = place
+        end
+        if source.chance and (not known.chance or source.chance > known.chance) then
+            known.chance = source.chance
+        end
+        return
+    end
+    known = {
+        npcId = source.npcId,
+        objectId = source.objectId,
+        name = source.name,
+        chance = source.chance,
+        minLevel = source.minLevel,
+        maxLevel = source.maxLevel,
+        places = places,
+    }
+    zone.sourceByName[source.name] = known
+    zone.sources[#zone.sources + 1] = known
+end
+
 local function composeZones(itemId, player, playerLevel)
     local zonesById, zones = {}, {}
     for _, source in ipairs(Drops.getSources(itemId)) do
@@ -143,21 +331,14 @@ local function composeZones(itemId, player, playerLevel)
                     zoneId = zoneId,
                     name = ns.Database.getZoneName(zoneId),
                     sources = {},
+                    sourceByName = {}, -- (addZoneSource)
                     places = {},
                     isDungeon = ns.Database.getDungeon(zoneId) ~= nil,
                 }
                 zonesById[zoneId] = zone
                 zones[#zones + 1] = zone
             end
-            zone.sources[#zone.sources + 1] = {
-                npcId = source.npcId,
-                objectId = source.objectId,
-                name = source.name,
-                chance = source.chance,
-                minLevel = source.minLevel,
-                maxLevel = source.maxLevel,
-                places = places,
-            }
+            addZoneSource(zone, source, places)
             for _, place in ipairs(places) do
                 zone.places[#zone.places + 1] = place
             end

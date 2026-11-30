@@ -709,6 +709,19 @@ function QuestState.isMissingFromGame(questId)
     return missing ~= nil and missing[questId] == true
 end
 
+---Takes back the game's word that it has no such quest, for good in this build: a giver has offered it since. (Its
+---answer to a request for the quest's details is not the last word: a quest behind a phase can fail to load and
+---still be offered.) Kept as false, so a later failed request does not mark it missing again.
+---@return boolean wasMissing The quest was taken as missing until now
+function QuestState.notePresent(questId)
+    local missing = ns.settings.questsNotInGame and ns.settings.questsNotInGame[getBuild()]
+    if not missing or not missing[questId] then
+        return false
+    end
+    missing[questId] = false
+    return true
+end
+
 ---Asks the game, once, whether it has a quest the lists are about to offer: the database also holds quests from
 ---other versions of the game. A quest it already describes is taken as there.
 function QuestState.checkExists(questId)
@@ -736,6 +749,9 @@ function QuestState.handleQuestDataLoaded(questId, isLoaded)
     local build = getBuild()
     ns.settings.questsNotInGame = ns.settings.questsNotInGame or {}
     ns.settings.questsNotInGame[build] = ns.settings.questsNotInGame[build] or {}
+    if ns.settings.questsNotInGame[build][questId] == false then
+        return false -- a giver has offered it: there, whatever the request says (notePresent)
+    end
     ns.settings.questsNotInGame[build][questId] = true
     return true
 end

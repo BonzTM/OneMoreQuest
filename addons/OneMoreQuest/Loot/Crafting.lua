@@ -114,46 +114,45 @@ function Crafting.getBankCount(itemId)
     return math.max((getCount(itemId, true) or 0) - (getCount(itemId) or 0), 0)
 end
 
----@param stillNeeded number? How many the quest still asks for (1 when not said)
----@return string? text How to get a crafted item, in words: "Made with Alchemy · you know the recipe · 2 in your bank";
----nil for an item no profession makes. With Auctionator's prices, what the ones still to get cost at the Auction House,
----to buy rather than make.
-function Crafting.describe(itemId, stillNeeded)
+-- The game's badge for each profession (its companion app's), before "Make" on the To do
+Crafting.PROFESSION_ATLASES = {
+    [129] = "mobile-firstaid",
+    [164] = "mobile-blacksmithing",
+    [165] = "mobile-leatherworking",
+    [171] = "mobile-alchemy",
+    [182] = "mobile-herbalism",
+    [185] = "mobile-cooking",
+    [186] = "mobile-mining",
+    [197] = "mobile-tailoring",
+    [202] = "mobile-enginnering", -- (so spelt in the game's files)
+    [333] = "mobile-enchanting",
+    [356] = "mobile-fishing",
+    [393] = "mobile-skinning",
+    [755] = "mobile-jewelcrafting",
+    [773] = "mobile-inscription",
+}
+
+---@return string status What the character can do about a recipe of a profession they have learnt
+local function describeSkill(itemId, recipe, playerRank)
+    if Crafting.isRecipeKnown(itemId) then
+        return ns.L("you know the recipe")
+    elseif recipe.rank and playerRank < recipe.rank then
+        return ns.L("you have %d", playerRank)
+    end
+    return ns.L("you can make it if you know the recipe (skill %d)", playerRank)
+end
+
+---@return string? text What makes a crafted item and what the character can do about it: "Alchemy 95 · you know the
+---recipe", "First Aid · get it from a crafter"; nil for an item no profession makes
+function Crafting.describeRecipe(itemId)
     local recipe = Crafting.getRecipe(itemId)
     local profession = recipe and Crafting.getProfessionName(recipe.skillLineId)
     if not profession then
         return nil
     end
-    local parts =
-        { recipe.rank and ns.L("Made with %s %d", profession, recipe.rank) or ns.L("Made with %s", profession) }
     local playerRank = ns.Availability.getSkillRank(recipe.skillLineId)
-    local inBank = Crafting.getBankCount(itemId)
-    local toGet = math.max((stillNeeded or 1) - inBank, 0)
-    local price = toGet > 0 and ns.Prices.getAuctionPrice(itemId)
-    local priceText = price
-        and (
-            toGet > 1 and ns.L("about %s for %d at the Auction House", ns.Widgets.formatMoney(price * toGet), toGet)
-            or ns.L("about %s at the Auction House", ns.Widgets.formatMoney(price))
-        )
-    if playerRank <= 0 then -- not learnt: from someone who makes it
-        if toGet > 0 then
-            parts[#parts + 1] = priceText and ns.L("get it from a crafter, or %s", priceText)
-                or ns.L("get it from a crafter or the Auction House")
-        end
-    else
-        if Crafting.isRecipeKnown(itemId) then
-            parts[#parts + 1] = ns.L("you know the recipe")
-        elseif recipe.rank and playerRank < recipe.rank then
-            parts[#parts + 1] = ns.L("you have %d", playerRank)
-        else
-            parts[#parts + 1] = ns.L("you can make it if you know the recipe (skill %d)", playerRank)
-        end
-        parts[#parts + 1] = priceText or nil
-    end
-    if inBank > 0 then
-        parts[#parts + 1] = ns.L("%d in your bank", inBank)
-    end
-    return table.concat(parts, " · ")
+    local status = playerRank > 0 and describeSkill(itemId, recipe, playerRank) or ns.L("get it from a crafter")
+    return (recipe.rank and string.format("%s %d", profession, recipe.rank) or profession) .. " · " .. status
 end
 
 ns.registerModule({

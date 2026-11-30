@@ -126,16 +126,18 @@ end
 Location.addNpcPlaces = addNpcPlaces -- where an item drops is worked out from them (Drops)
 Location.addObjectPlaces = addObjectPlaces
 
----An item is found where the creatures and objects that drop it are; a vendor counts only without drops.
+---An item is found where the creatures and objects worth going to for it are (Drops: for one a vendor sells or a
+---profession makes, not every creature that drops it now and then); its vendors count when they sell it, or when
+---nothing else has it, but not for an item sold in nearly every town (the to do names the kinds of vendor instead).
 local function addItemPlaces(places, itemId)
-    for _, npcId in ipairs(ns.Database.getItemField(itemId, "npcDrops") or {}) do
+    for _, npcId in ipairs(ns.Drops.getNpcIds(itemId)) do
         addNpcPlaces(places, npcId)
     end
-    for _, objectId in ipairs(ns.Database.getItemField(itemId, "objectDrops") or {}) do
+    for _, objectId in ipairs(ns.Drops.getObjectIds(itemId)) do
         addObjectPlaces(places, objectId)
     end
-    if #places == 0 then
-        for _, npcId in ipairs(ns.Database.getItemField(itemId, "vendors") or {}) do
+    if (#places == 0 or ns.Drops.isSold(itemId)) and not ns.Drops.getWidelySoldKinds(itemId) then
+        for _, npcId in ipairs(ns.Drops.getVendorIds(itemId)) do
             addNpcPlaces(places, npcId)
         end
     end
@@ -252,7 +254,7 @@ function Location.getObjectivePatrols(questId)
         end
     end
     for _, item in ipairs(objectives[ITEMS] or {}) do
-        for _, npcId in ipairs(ns.Database.getItemField(item[1], "npcDrops") or {}) do
+        for _, npcId in ipairs(ns.Drops.getNpcIds(item[1])) do
             add(npcId)
         end
     end
@@ -501,11 +503,12 @@ local function getObjectSpawnLists(objectIds)
     return addSpawnsOf({}, objectIds, getObjectSpawns)
 end
 
----Adds where an item comes from to a list of spawn lists: the creatures that drop it, then the objects that hold it.
+---Adds where an item comes from to a list of spawn lists: the creatures worth hunting for it, then the objects
+---worth going to (Drops).
 ---@return table[] spawnLists The list given
 local function addItemSpawns(spawnLists, itemId)
-    addSpawnsOf(spawnLists, ns.Database.getItemField(itemId, "npcDrops"), getNpcSpawns)
-    return addSpawnsOf(spawnLists, ns.Database.getItemField(itemId, "objectDrops"), getObjectSpawns)
+    addSpawnsOf(spawnLists, ns.Drops.getNpcIds(itemId), getNpcSpawns)
+    return addSpawnsOf(spawnLists, ns.Drops.getObjectIds(itemId), getObjectSpawns)
 end
 
 ---@return table[][] spawnListsByObjective For each of a quest's objectives, the spawns of what it asks for: the
@@ -883,29 +886,155 @@ function Location.getPlacesInZone(places, zoneId)
     return zonePlaces
 end
 
+local nearestVendors = {} -- [itemId] = { zoneId: the player's zone when it was found, npcId }
+local scratchPlaces = {} -- one vendor's places at a time, while the nearest is looked for
+
+---@return number? npcId The item's vendor nearest the player, of those the player can deal with (Drops.getVendorIds);
+---looked for again only when the player changes zone: an item a hundred innkeepers sell is not measured at every
+---redraw. The first one when none can be measured from here (inside an instance).
+local function getNearestVendorId(itemId)
+    local zoneId = ns.Model and ns.Model.getPlayer().zoneId
+    local known = nearestVendors[itemId]
+    if known and known.zoneId == zoneId then
+        return known.npcId
+    end
+    local vendorIds = ns.Drops.getVendorIds(itemId)
+    local position = ns.Geometry.getPlayerPosition()
+    local nearestId, nearestDistance = vendorIds[1], nil
+    for _, vendorId in ipairs(position and vendorIds or {}) do
+        for index = #scratchPlaces, 1, -1 do
+            scratchPlaces[index] = nil
+        end
+        addNpcPlaces(scratchPlaces, vendorId)
+        local distance = ns.Geometry.getNearest(scratchPlaces, position, ns.Database.getUiMapId)
+        if distance and (not nearestDistance or distance < nearestDistance) then
+            nearestId, nearestDistance = vendorId, distance
+        end
+    end
+    nearestVendors[itemId] = { zoneId = zoneId, npcId = nearestId }
+    return nearestId
+end
+
+local MAX_NODE_ZONES = 3
+local nodeZones = {} -- [itemId] = { zoneId: the player's zone when worked out, names }
+
+---@return string[] names Where an item's herb or ore nodes grow: the player's own zone first, then the nearest, at most
+---MAX_NODE_ZONES. Worked out again only when the player changes zone: Silverleaf has over a thousand nodes.
+local function getNodeZoneNames(itemId)
+    local playerZoneId = ns.Model and ns.Model.getPlayer().zoneId
+    local known = nodeZones[itemId]
+    if known and known.zoneId == playerZoneId then
+        return known.names
+    end
+    local placesByZone, zoneIds = {}, {}
+    for _, nodeId in ipairs(ns.Drops.getNodeIds(itemId)) do
+        local places = {}
+        addObjectPlaces(places, nodeId)
+        for _, place in ipairs(places) do
+            local zoneId = place.groupZoneId
+            if zoneId and not ns.Database.getDungeon(zoneId) then
+                if not placesByZone[zoneId] then
+                    placesByZone[zoneId], zoneIds[#zoneIds + 1] = {}, zoneId
+                end
+                local zonePlaces = placesByZone[zoneId]
+                zonePlaces[#zonePlaces + 1] = place
+            end
+        end
+    end
+    local position, distances = ns.Geometry.getPlayerPosition(), {}
+    for _, zoneId in ipairs(zoneIds) do
+        distances[zoneId] = zoneId == playerZoneId and -1
+            or ns.Geometry.getNearest(placesByZone[zoneId], position, ns.Database.getUiMapId)
+            or math.huge -- (on another continent)
+    end
+    table.sort(zoneIds, function(first, second)
+        if distances[first] ~= distances[second] then
+            return distances[first] < distances[second]
+        end
+        return first < second
+    end)
+    local names = {}
+    for _, zoneId in ipairs(zoneIds) do
+        names[#names + 1] = ns.Database.getZoneName(zoneId)
+        if #names >= MAX_NODE_ZONES then
+            break
+        end
+    end
+    nodeZones[itemId] = { zoneId = playerZoneId, names = names }
+    return names
+end
+
+---@class ItemWay One way to get an item that is bought, made or gathered rather than hunted
+---@field kind string "gather" or "mine" (its herb or ore), "buy", "make", "auction" or "bank"
+---@field zoneNames string[]? Gather, mine: where its nodes grow, nearest first (the nodes are not marked on the map)
+---@field vendorId number? Buy: the nearest vendor the player can deal with
+---@field otherCount number? Buy: how many other vendors sell it (each marked on the map)
+---@field vendorKinds string[]? Buy: for an item sold in nearly every town, the kinds of vendor instead of one
+---@field count number? Auction: how many still to get; bank: how many wait there
+---@field price number? Auction: one's price in copper
+
+---The ways to get an item that is bought, made or gathered rather than hunted (Drops.isGotOtherwise), the likeliest
+---first: its herb or ore, a vendor, a profession, the Auction House (with an auction addon's price), the bank.
+---@param stillNeeded number? How many the objective still asks for: what the Auction House's price is for
+---@return ItemWay[] ways
+function Location.getWaysToGet(itemId, stillNeeded)
+    local ways = {}
+    local nodeId = ns.Drops.getNodeIds(itemId)[1]
+    local zoneNames = nodeId and getNodeZoneNames(itemId) or {}
+    if #zoneNames > 0 then
+        local kind = ns.GatheringSpots.getNodeKind(nodeId) == "ore" and "mine" or "gather"
+        ways[#ways + 1] = { kind = kind, zoneNames = zoneNames }
+    end
+    if ns.Drops.isSold(itemId) then
+        local kinds = ns.Drops.getWidelySoldKinds(itemId)
+        if kinds and #kinds > 0 then
+            ways[#ways + 1] = { kind = "buy", vendorKinds = kinds }
+        else
+            local otherCount = #ns.Drops.getVendorIds(itemId) - 1
+            ways[#ways + 1] = { kind = "buy", vendorId = getNearestVendorId(itemId), otherCount = otherCount }
+        end
+    end
+    if ns.Crafting.describeRecipe(itemId) then
+        ways[#ways + 1] = { kind = "make" }
+    end
+    local inBank = ns.Crafting.getBankCount(itemId)
+    local toGet = math.max((stillNeeded or 1) - inBank, 0)
+    local price = toGet > 0 and ns.Prices.getAuctionPrice(itemId)
+    if price then
+        ways[#ways + 1] = { kind = "auction", price = price, count = toGet }
+    end
+    if inBank > 0 then
+        ways[#ways + 1] = { kind = "bank", count = inBank }
+    end
+    return ways
+end
+
 ---Where one quest log objective is found, and in words what it comes from when that is not the objective
----itself: "Drops from ...", "Found in ...", "Sold by ...", or for an item players make, how to get it.
+---itself: "Drops from ...", "Found in ...", "Sold by ...". An item bought, made or gathered rather than hunted has
+---no words: Location.getWaysToGet says how to get it.
 ---@param label string? The objective as the game names it ("Lesser Troll's Blood Elixir"): finds the item by its
 ---name when the database's quest does not list it (a quest the game has changed since)
 ---@return table[] places
 ---@return string? sourceText
----@return boolean isCrafted The item is one players make, so it has no place on the map
----@param stillNeeded number? How many the objective still asks for: what a crafted item's price is for
-function Location.getObjectiveInfo(questId, objectiveType, typeIndex, label, stillNeeded)
+---@return number? itemIdGotOtherwise The item, when it is bought, made or gathered (Location.getWaysToGet): no
+---spoiler, and its ways enough where the map has no place for it
+function Location.getObjectiveInfo(questId, objectiveType, typeIndex, label)
     local places = Location.getObjectivePlaces(questId, objectiveType, typeIndex)
     if objectiveType ~= "item" then
-        return places, nil, false
+        return places, nil, nil
     end
     local objectives = ns.Database.getQuestField(questId, "objectives") or {}
     local item = (objectives[ITEMS] or {})[typeIndex]
     local itemId = item and item[1] or ns.Database.getItemIdByName(label)
     if not itemId then
-        return places, nil, false
+        return places, nil, nil
     end
+    if ns.Drops.isGotOtherwise(itemId) then
+        return places, nil, itemId
+    end
+    local npcId, objectId = ns.Drops.getNpcIds(itemId)[1], ns.Drops.getObjectIds(itemId)[1]
+    local vendorId = ns.Drops.getVendorIds(itemId)[1]
     local huntedSource = ns.Drops.getHuntedSource(itemId)
-    local npcId = (ns.Database.getItemField(itemId, "npcDrops") or {})[1]
-    local objectId = (ns.Database.getItemField(itemId, "objectDrops") or {})[1]
-    local vendorId = (ns.Database.getItemField(itemId, "vendors") or {})[1]
     if huntedSource then
         return places, ns.L("Drops from %s", huntedSource.name)
     elseif npcId and ns.Database.getNpcField(npcId, "name") then
@@ -915,10 +1044,5 @@ function Location.getObjectiveInfo(questId, objectiveType, typeIndex, label, sti
     elseif vendorId and ns.Database.getNpcField(vendorId, "name") then
         return places, ns.L("Sold by %s", ns.Database.getNpcField(vendorId, "name"))
     end
-    -- Nowhere in the world: one players make says how to get it
-    local craftedText = ns.Crafting.describe(itemId, stillNeeded)
-    if craftedText then
-        return places, craftedText, true
-    end
-    return places, nil, false
+    return places, nil, nil
 end

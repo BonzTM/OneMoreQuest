@@ -2,6 +2,22 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.19.0
+
+**Changed**
+
+- A quest's To do is laid out anew: under each objective, every way to do it is a row of its own, led by the game's own icon and a word, then what it says: Hunt (the creatures that drop it, zone by zone, and a bar of the kills so far and to go), Kill, Use, Buy (the nearest vendor and how many others sell it, or the kinds of vendor for something sold in every town), Make (the profession's own badge, and whether you know the recipe), Gather or Mine (where its herb or ore grows), Auction (what the rest still cost there, with Auctionator), Bank (how many wait there). Where to turn in, and where an event happens, is just the place to click. Where an item drops, each zone's levels are in their difficulty colours, and a dungeon has its swirl.
+- The Profit heading on a quest's page explains itself when you point at it, as the character sheet's stats do; the "i" beside it is gone.
+
+- A quest that asks for something you buy, make or gather (a Healing Potion, Truesilver Bars, Ice Cold Milk, Silverleaf) no longer sends you after every creature that might drop one, nor marks them all on the map. Its to do says how to get it instead: the nearest vendor you can buy it from and how many others sell it ("Sold by Balai Lok'Wein and 6 other vendors", marked on the map; never the other faction's), or for something sold in nearly every town, what kind of vendor has it ("Sold in many towns: Innkeeper, General Goods"); the profession that makes it; where its herb or ore grows ("Gathered with Herbalism in The Barrens, Durotar, Mulgore"); and, with Auctionator, what it costs at the Auction House. The creatures' nameplates no longer list it either, and the map opens much faster with such quests tracked.
+
+**Fixed**
+
+- Quests that are in the game but have no quest giver to mark (the Stranglethorn fishing tournament's, the library books' hand-ins, CLUCK!) are listed once their giver offers them, and no longer show up in /omq missing.
+- River Ends and Rapid Escape are offered again, and a few quests that players were seen taking on Forever (Hearts of the Lost and its chain, Of Mice and Milk, An Unfortunate End) are no longer taken as not in the game. The old Khan quests of Desolace, which Forever replaced or removed, are no longer offered.
+- A quest the game failed to describe once is no longer left out for good: once its quest giver offers it, it is listed again.
+- Where an item is found, a creature or chest the quest database has twice under one name (Abercrombie's Crate) is listed once, its places together.
+
 ## 0.18.0
 
 **New**

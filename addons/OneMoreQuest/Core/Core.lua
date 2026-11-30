@@ -164,7 +164,7 @@ local DEFAULT_SETTINGS = {
     shouldAnnounceSolo = false, -- show those lines in the player's own chat when not in a group
     killCounts = {}, -- [character] = { [questId] = { [objective] = { kills, knownKills, chanceSum, startFulfilled } } }
     missedQuests = {}, -- [questId] = { title, zoneId, reason }: quests the game offered that the lists missed
-    questsNotInGame = {}, -- [game build] = { [questId] = true }: quests the database knows that the game said it has not
+    questsNotInGame = {}, -- [game build] = { [questId] = true }: quests the database knows that the game said it has not (false: a giver offered it since)
     hasAnsweredQuestie = false, -- the player answered whether to turn Questie off, so it is not asked again
     hasAnsweredMapUtils = false, -- the same for MapUtils' own quest givers and turn-ins
     language = "en", -- the addon's own words: "en" or "cs" (the game has no Czech client; names from the game stay)

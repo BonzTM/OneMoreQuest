@@ -89,16 +89,9 @@ ns.Locale.add("cs", {
     -- Items players make, asked for by a quest
     ["Poisons"] = "Jedy",
     ["Comprehension"] = "Porozumění",
-    ["Made with %s %d"] = "Vyrábí se: %s %d",
-    ["Made with %s"] = "Vyrábí se: %s",
-    ["get it from a crafter or the Auction House"] = "sežeň ho od craftera nebo v aukci",
-    ["get it from a crafter, or %s"] = "sežeň ho od craftera, nebo %s",
-    ["about %s at the Auction House"] = "v aukci asi za %s",
-    ["about %s for %d at the Auction House"] = "v aukci asi za %s (%d ks)",
     ["you know the recipe"] = "recept znáš",
     ["you have %d"] = "ty máš %d",
     ["you can make it if you know the recipe (skill %d)"] = "vyrobíš ho, pokud znáš recept (skill %d)",
-    ["%d in your bank"] = "%d v bance",
     ["Too old for OneMoreQuest (%s): update QuestieDB; quests for other races and classes may show."] = "Na OneMoreQuest je moc starý (%s): aktualizuj QuestieDB; můžou se ukazovat questy pro jiné rasy a classy.",
     ["%s: it reads its raw data, which is slower. Install a QuestieDB release."] = "%s: čte svá surová data, což je pomalejší. Nainstaluj vydanou verzi QuestieDB.",
     -- The About page's list of addons OneMoreQuest works with

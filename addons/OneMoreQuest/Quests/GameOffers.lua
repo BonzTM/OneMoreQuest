@@ -203,7 +203,9 @@ function GameOffers.learnOffers(quests, isComplete)
     local refusals = ns.getCharacterRecords("learnedRefusals")
     local changedQuestIds = {} -- the quests whose refusal came or went: whether they can be picked up is asked again
     for questId in pairs(offered) do
-        if refusals[questId] then
+        -- A refusal, or the game's word that it has no such quest, is taken back by the giver offering it
+        local wasMissing = ns.QuestState.notePresent(questId)
+        if refusals[questId] or wasMissing then
             changedQuestIds[#changedQuestIds + 1] = questId
         end
         refusals[questId] = nil

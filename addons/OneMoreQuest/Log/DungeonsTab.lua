@@ -109,38 +109,17 @@ local function getEntrancePlace(dungeon)
     }
 end
 
----A level in the game's difficulty colour for the player, as quest titles are coloured.
----@param shade number? How light the colour stays: 1 on the dark list, less on parchment
-local function colorLevel(level, shade)
-    local color, factor = ns.Widgets.getDifficultyColor(level), shade or 1
-    return string.format(
-        "|cff%02x%02x%02x%d|r",
-        color[1] * 255 * factor,
-        color[2] * 255 * factor,
-        color[3] * 255 * factor,
-        level
-    )
-end
-
----The dungeon's levels, each number in its own difficulty colour: "levels 30-34" can be grey at one end and yellow
----at the other. A dungeon that is all done says it plainly, in the row's muted colour.
----@param shade number? The colours darkened by this much, for the parchment page
-local function composeLevels(row, shade)
+---The dungeon's levels, each number in its own difficulty colour (Widgets.formatLevels). A dungeon that is all done
+---says it plainly, in the row's muted colour.
+local function composeLevels(row)
     if not row.minLevel then
         return nil
     end
-    local hasRange = row.maxLevel and row.maxLevel ~= row.minLevel
     if row.isDone then
+        local hasRange = row.maxLevel and row.maxLevel ~= row.minLevel
         return hasRange and ns.L("levels %d-%d", row.minLevel, row.maxLevel) or ns.L("level %d", row.minLevel)
     end
-    -- The translation's numbers swapped for the coloured ones, so the words stay where the language puts them
-    if hasRange then
-        return (ns.L("levels %d-%d"):gsub("%%d", "%%s")):format(
-            colorLevel(row.minLevel, shade),
-            colorLevel(row.maxLevel, shade)
-        )
-    end
-    return (ns.L("level %d"):gsub("%%d", "%%s")):format(colorLevel(row.minLevel, shade))
+    return ns.Widgets.formatLevels(row.minLevel, row.maxLevel)
 end
 
 ---What a dungeon's row says under its band: where its way in is, and its quests for the player.

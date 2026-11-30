@@ -11,11 +11,12 @@ local COLORS, DOT, PADDING = Style.COLORS, Style.DOT, Style.PADDING
 local Spoiled = QuestPage.Spoiled
 local CHECKBOX_IMAGE, CHECKBOX_SIZE, CHECKBOX_TICK, TO_DO_LEAD =
     QuestPage.CHECKBOX_IMAGE, QuestPage.CHECKBOX_SIZE, QuestPage.CHECKBOX_TICK, QuestPage.TO_DO_LEAD
-local addBody, addHeading, addStepLine, composePlaceLine =
-    QuestPage.addBody, QuestPage.addHeading, QuestPage.addStepLine, QuestPage.composePlaceLine
+local addHeading, addStepLine, composePlaceLine =
+    QuestPage.addHeading, QuestPage.addStepLine, QuestPage.composePlaceLine
 
----Where each objective of a quest is found.
----@return { objective: table, place: table?, distance: number?, sourceText: string? }[] details In the quest's order
+---Where each objective of a quest is found, and for an item bought, made or gathered, its ways to get it.
+---@return { objective: table, place: table?, distance: number?, sourceText: string?, ways: ItemWay[]? }[] details In
+---the quest's order
 local function composeObjectiveDetails(entry)
     local details, typeIndexes = {}, {}
     local position = ns.Geometry.getPlayerPosition()
@@ -25,13 +26,9 @@ local function composeObjectiveDetails(entry)
                 and objective.required > 0
                 and math.max(objective.required - (objective.fulfilled or 0), 0)
             or nil
-        local places, sourceText, isCrafted = ns.Location.getObjectiveInfo(
-            entry.questId,
-            objective.type,
-            typeIndexes[objective.type],
-            objective.label,
-            stillNeeded
-        )
+        local places, sourceText, otherwiseItemId =
+            ns.Location.getObjectiveInfo(entry.questId, objective.type, typeIndexes[objective.type], objective.label)
+        local ways = otherwiseItemId and ns.Location.getWaysToGet(otherwiseItemId, stillNeeded) or nil
         local distance, _, place = ns.Geometry.getNearest(places, position, ns.Database.getUiMapId)
         -- For an item that drops, how often: the chance of its likeliest source, the one worth hunting
         -- For an item that drops: where, zone by zone, each creature with its chance (Drops)
@@ -46,50 +43,14 @@ local function composeObjectiveDetails(entry)
             place = place or places[1],
             distance = distance,
             sourceText = sourceText,
-            isCrafted = isCrafted,
+            ways = ways and #ways > 0 and ways or nil,
+            isGotOtherwise = ways ~= nil and #ways > 0,
             zones = zones and #zones > 0 and zones or nil,
-            itemId = target and target.itemId or nil,
+            itemId = target and target.itemId or otherwiseItemId,
             stillNeeded = stillNeeded,
         }
     end
     return details
-end
-
----What can be done about an objective the database puts nowhere on the map: for an item, what waits in the bank,
----what the Auction House asks (with Auctionator) and where it comes from when that is known; for a crafted item, how
----it is made. Without any of these it says why the mark is missing. The quest's own words are on hover.
----@return string text Lines, under the objective
-function QuestPage.composeWaysToGet(detail)
-    if detail.isCrafted then
-        return detail.sourceText or ""
-    end
-    local ways = {}
-    local itemId = detail.objective.type == "item" and detail.itemId or nil
-    if itemId then
-        local inBank = ns.Crafting.getBankCount(itemId)
-        if inBank > 0 then
-            ways[#ways + 1] = ns.L("%d in your bank", inBank)
-        end
-        local toGet = math.max((detail.stillNeeded or 1) - inBank, 0)
-        local price = toGet > 0 and ns.Prices.getAuctionPrice(itemId)
-        if price then
-            ways[#ways + 1] = toGet > 1
-                    and ns.L("about %s for %d at the Auction House", ns.Widgets.formatMoney(price * toGet), toGet)
-                or ns.L("about %s at the Auction House", ns.Widgets.formatMoney(price))
-        end
-    end
-    if detail.sourceText then
-        ways[#ways + 1] = detail.sourceText
-    end
-    local lines = { ns.L("Not on the map: the quest database does not say where") }
-    if #ways > 0 then
-        lines[1] = ns.L("Not on the map. Ways to get it:")
-        for _, way in ipairs(ways) do
-            lines[#lines + 1] = "- " .. way
-        end
-    end
-    lines[#lines + 1] = "|cff8a7350" .. ns.L("Point at it for what the quest says") .. "|r"
-    return table.concat(lines, "\n")
 end
 
 ---The game's tooltip over an objective with no place: what the quest itself says, in the player's language when a
@@ -180,21 +141,34 @@ do
         }
     end
 
+    ---Puts a fold ("+ 4 more here") after the creatures named: on a line of its own, or when terse, on the last one's.
+    local function addFoldAfter(lines, fold, isTerse)
+        local last = lines[#lines]
+        if isTerse and last and not last.link then
+            last.link, last.handleClick, last.data, last.isQuiet = fold.link, fold.handleClick, fold.data, true
+        else
+            lines[#lines + 1] = fold
+        end
+    end
+
     ---The one zone an item drops in, to click: "in <zone> x, y", or the dungeon it is inside.
+    ---@param isTerse boolean? Under the To do's "Hunt", which says "in": the place alone (a dungeon's still says so)
     ---@return table line
-    local function composeOneZoneLine(zone, data, handleClick)
+    local function composeOneZoneLine(zone, data, handleClick, isTerse)
         local place = data.place
+        local insideText = place and place.dungeonName and ns.L("Inside %s, entrance in", place.dungeonName)
         return {
-            text = place and place.dungeonName and ns.L("Inside %s, entrance in", place.dungeonName) or ns.L("in"),
+            text = insideText or (not isTerse and ns.L("in") or nil),
             link = zone.name .. (place and place.x >= 0 and string.format(" %d, %d", place.x, place.y) or ""),
             handleClick = handleClick,
             data = data,
         }
     end
 
-    ---The line over several zones: how many creatures it drops from, in how many zones.
+    ---The line over several zones: how many creatures it drops from, in how many zones. Terse under the To do's
+    ---"Hunt", which says the rest: "32 creatures in 2 zones".
     ---@return table line
-    local function composeDropHeading(zones, getSources)
+    local function composeDropHeading(zones, getSources, isTerse)
         local creatureNames, creatureCount = {}, 0
         for _, zone in ipairs(zones) do
             for _, source in ipairs(getSources(zone)) do
@@ -203,13 +177,18 @@ do
                 end
             end
         end
+        if creatureCount == 0 then
+            return { text = ns.Lp(#zones, "In %d zone", "In %d zones") }
+        elseif isTerse then
+            return { text = ns.Lp(creatureCount, "%d creature in %d zones", "%d creatures in %d zones", #zones) }
+        end
         return {
-            text = creatureCount > 0 and ns.Lp(
+            text = ns.Lp(
                 creatureCount,
                 "Drops from %d creature in %d zones",
                 "Drops from %d creatures in %d zones",
                 #zones
-            ) or ns.Lp(#zones, "In %d zone", "In %d zones"),
+            ),
         }
     end
 
@@ -217,17 +196,25 @@ do
     local function composeZoneFacts(zone, shownZoneId)
         local facts = {}
         if zone.minLevel then
-            facts[#facts + 1] = zone.minLevel == zone.maxLevel and ns.L("level %d", zone.minLevel)
-                or ns.L("levels %d-%d", zone.minLevel, zone.maxLevel)
+            facts[#facts + 1] = ns.Widgets.formatLevels(zone.minLevel, zone.maxLevel, ns.Widgets.PARCHMENT_SHADE)
         end
         if zone.isPlayerZone then
             facts[#facts + 1] = ns.L("you are here")
         elseif zone.zoneId == shownZoneId then
             facts[#facts + 1] = ns.L("on the map")
-        elseif zone.isDungeon then
-            facts[#facts + 1] = ns.L("dungeon")
         end
         return facts
+    end
+
+    ---@return string? afterText After a zone's name: a dungeon's swirl, then its levels in their colours and where the
+    ---player stands ("· levels 29-31 · you are here")
+    local function composeZoneAfterText(zone, shownZoneId)
+        local facts = composeZoneFacts(zone, shownZoneId)
+        local swirl = zone.isDungeon and (ns.Widgets.getDungeonMarkup() .. " ") or ""
+        if #facts == 0 then
+            return zone.isDungeon and swirl or nil
+        end
+        return swirl .. DOT:gsub("^ ", "") .. table.concat(facts, DOT)
     end
 
     ---The zones past the first few, folded into one line that names them.
@@ -247,7 +234,8 @@ do
     ---rest of the zones, and the zones for much higher levels, folded into a line each.
     ---@param zones DropZone[]
     ---@param foldKey string Names this list's folds, so each quest's stay as left
-    ---@param options { handleClick: function, quest: table?, questId: number?, objectiveShade: number?, isByCreature: boolean? }
+    ---@param options { handleClick: function, quest: table?, questId: number?, objectiveShade: number?, isByCreature: boolean?, isTerse: boolean? }
+    ---isTerse: under the To do's "Hunt", which says the rest: no "Drops from" before the creatures
     ---@return table[] lines
     function composeDropZoneLines(zones, foldKey, options)
         local lines = {}
@@ -291,13 +279,14 @@ do
             local sources = getSources(zone)
             for index, source in ipairs(sources) do
                 if index > MAX_ZONE_CREATURES and not isOpen then
-                    lines[#lines + 1] = composeFoldLine(
+                    local fold = composeFoldLine(
                         ns.Lp(#sources - MAX_ZONE_CREATURES, "+ %d more here", "+ %d more here"),
                         zoneKey,
                         nil,
                         nil,
                         indent + 14
                     )
+                    addFoldAfter(lines, fold, options.isTerse)
                     return
                 end
                 -- The first creature after its lead ("Drops from %s"), the next ones after "or"
@@ -310,24 +299,31 @@ do
             end
         end
 
+        local areZonesHidden = view and view.areZonesHidden
+        if #zones == 1 and options.isTerse and not areZonesHidden then
+            -- Terse: the zone first ("in" said by the To do's "Hunt"), its creatures under it
+            lines[1] = composeOneZoneLine(zones[1], getClickData(zones[1]), options.handleClick, true)
+            lines[1].afterText = composeZoneAfterText(zones[1], ns.MapDock.getShownZoneId())
+            addCreatures(zones[1], 10)
+            return lines
+        end
         if #zones == 1 then
-            addCreatures(zones[1], 0, "Drops from %s")
-            if not (view and view.areZonesHidden) then
+            addCreatures(zones[1], 0, not options.isTerse and "Drops from %s" or nil)
+            if not areZonesHidden then
                 lines[#lines + 1] = composeOneZoneLine(zones[1], getClickData(zones[1]), options.handleClick)
             end
             return lines
         end
-        if view and view.areZonesHidden then
+        if areZonesHidden then
             return Spoiled.composeCreatureLines(zones, getSources, formatSource, getDotColor)
         end
 
-        lines[1] = composeDropHeading(zones, getSources)
+        lines[1] = composeDropHeading(zones, getSources, options.isTerse)
         local shownZoneId = ns.MapDock.getShownZoneId()
         local function addZone(zone)
-            local facts = composeZoneFacts(zone, shownZoneId)
             lines[#lines + 1] = {
                 link = zone.name,
-                afterText = #facts > 0 and (DOT:gsub("^ ", "") .. table.concat(facts, DOT)) or nil,
+                afterText = composeZoneAfterText(zone, shownZoneId),
                 handleClick = options.handleClick,
                 data = getClickData(zone),
                 spaceBefore = 5,
@@ -401,9 +397,9 @@ function Spoiled.keepSources(sources, view, itemId)
 end
 
 ---@return string? text An objective's source in words ("Drops from ..."), as the drops choice lets it be told; how
----a crafted item is made is no spoiler and stays
+---to buy, make or gather an item is no spoiler and stays
 function Spoiled.keepSourceText(detail, view)
-    if detail.isCrafted or not detail.sourceText or view.drops == "names" or view.drops == "chances" then
+    if detail.isGotOtherwise or not detail.sourceText or view.drops == "names" or view.drops == "chances" then
         return detail.sourceText
     end
     if view.drops == "found" and detail.itemId and ns.Spoilers.hasSeenDrop(detail.itemId) then
@@ -506,52 +502,91 @@ function Spoiled.composeWhere(view, questId, objectiveIndex, sourceText, zoneId,
     return lines
 end
 
--- The page's To do list: each objective with where it is done, the event to wait for, the turn-in.
+-- The page's To do list: each objective, and under it a ledger of the ways to do it, one a row: the game's icon for
+-- the way and its word (Hunt, Buy, Make, Gather, Kills, Where...), then what it says. Then the event to wait for, and
+-- the turn-in.
 local addToDo
 do
     local TEXT_LEFT = PADDING + TO_DO_LEAD -- the list's text, after its checkboxes
+    local KEY_WIDTH = 58 -- a ledger row's key: the way's icon and its word, before what the row says
+    local WAY_ICON_SIZE = 14
+    local LEDGER_GAP = 4 -- between a to-do's line and its ledger
     local EARLIER_COLOR, LUCKY_COLOR, UNLUCKY_COLOR, TO_GO_COLOR =
         { 0.62, 0.55, 0.4 }, { 0.25, 0.62, 0.25 }, { 0.75, 0.25, 0.16 }, { 0.42, 0.36, 0.25 }
+    -- Each way of doing an objective: its word, and the game's own icon for it (its cursors and minimap marks). A
+    -- profession's badge stands for "Make" when the profession is known (Crafting.PROFESSION_ATLASES).
+    local WAYS = {
+        hunt = { word = "Hunt", atlas = "crosshair_attack_32" },
+        kill = { word = "Kill", atlas = "crosshair_attack_32" },
+        loot = { word = "Loot", atlas = "crosshair_lootall_32" },
+        use = { word = "Use", atlas = "crosshair_interact_32" },
+        buy = { word = "Buy", atlas = "crosshair_buy_32" },
+        make = { word = "Make", atlas = "professions-icon-crafter" },
+        gather = { word = "Gather", atlas = "crosshair_gatherherbs_32" },
+        mine = { word = "Mine", atlas = "crosshair_mine_32" },
+        auction = { word = "Auction", atlas = "auctioneer" },
+        bank = { word = "Bank", atlas = "banker" },
+        -- Plain lines under the objective, no key: a place to click, a kill bar, say enough of themselves
+        kills = {},
+        at = {},
+        where = {},
+        also = {},
+    }
+
+    -- The game's icons fill their squares unevenly: a profession's badge is a full disc, a cursor's bag or sword covers
+    -- half its square and sits off its middle. Each is drawn at a size that makes them look alike, and moved so its art
+    -- is centred: scale, then the art's offset from the middle (a share of the size). Measured from the game's art at
+    -- 1.60.1: the share of its square each covers (sized to cover about 0.6 of it, between 0.85 and 1.2 times), and the
+    -- middle of what it covers.
+    local ICON_FITS = {
+        ["crosshair_attack_32"] = { 1.2, 0, 0.03 },
+        ["crosshair_lootall_32"] = { 1.05, -0.05, -0.06 },
+        ["crosshair_interact_32"] = { 1, -0.06, -0.06 },
+        ["crosshair_buy_32"] = { 1.07, -0.11, 0 },
+        ["crosshair_gatherherbs_32"] = { 1, -0.03, -0.03 },
+        ["crosshair_mine_32"] = { 1, -0.02, 0 },
+        ["auctioneer"] = { 0.96, 0, 0 },
+        ["banker"] = { 0.98, 0, 0.02 },
+        ["mobile-inscription"] = { 1.2, 0, 0 },
+        ["mobile-cooking"] = { 1.2, 0, 0 },
+        ["mobile-fishing"] = { 1.2, 0, 0 },
+        ["mobile-mining"] = { 1.13, 0, 0 },
+        ["mobile-alchemy"] = { 1.1, 0, 0 },
+        ["mobile-blacksmithing"] = { 0.91, 0, 0 },
+        ["mobile-firstaid"] = { 0.85, 0, 0 },
+        ["mobile-enchanting"] = { 0.85, 0, 0 },
+        ["mobile-skinning"] = { 0.85, 0, 0 },
+    }
+    local AS_DRAWN = { 1, 0, 0 }
+
+    ---@class LedgerRow
+    ---@field way string A key of WAYS
+    ---@field atlas string? The row's own icon in place of the way's (a profession's badge)
+    ---@field lines (string|table)[] What the row says, one under the other: texts, or lines for addStepLine
+    ---@field wideLines (string|table)[]? More of it under the key, the line's full width (Hunt's zones)
+    ---@field progress table? A kill bar under the lines (KillCounter.getProgress)
 
     local function getTextWidth()
         return State.detail.width - 2 * PADDING - TO_DO_LEAD
     end
 
-    ---One line under a to-do, in small print: a text, or a line for addStepLine (a place to click).
+    ---One line in a ledger row's value, in small print: a text, or a line for addStepLine (a place to click).
     ---@return number y Below it
-    local function addWhereLine(y, line)
+    local function addValueLine(y, line, left, width)
         if type(line) == "table" then
-            line.font = "GameFontHighlightSmall"
-            return y + addStepLine(y, line, TEXT_LEFT, getTextWidth()) + 2
+            line.font = line.font or "GameFontHighlightSmall"
+            return y + addStepLine(y, line, left, width) + 2
         elseif line and line ~= "" then
             return y
                 + State.detail:addText(
                     line,
-                    TEXT_LEFT,
+                    left,
                     y,
-                    { font = "GameFontHighlightSmall", color = COLORS.softInk, width = getTextWidth() }
+                    { font = "GameFontHighlightSmall", color = COLORS.softInk, width = width }
                 )
                 + 2
         end
         return y
-    end
-
-    ---A to-do's line, and under it where it is done.
-    ---@param where string|table? Under the line: a text, or a line for addStepLine, such as a place to click; or a list
-    ---of those, one under the other
-    ---@return number y Below them
-    local function addLine(y, text, color, where)
-        local height =
-            State.detail:addText(text, TEXT_LEFT, y, { font = "QuestFont", color = color, width = getTextWidth() })
-        y = y + height + 2
-        if type(where) == "table" and where.text == nil and where.link == nil then
-            for _, line in ipairs(where) do -- (a list: its texts and lines, in order)
-                y = addWhereLine(y, line)
-            end
-        else
-            y = addWhereLine(y, where)
-        end
-        return y + 6
     end
 
     ---@return string text Under a kill bar: the kills, the drops collected before counting began, who shares the
@@ -576,22 +611,21 @@ do
     ---Kills for a dropped item: a bar the kills fill, a gold line where an average player would be for the drops
     ---got, and a faint part for what is still to come.
     ---@return number y Below the bar and its words
-    local function addKillBar(y, progress)
+    local function addKillBar(y, progress, left, width)
         local earlierKills = progress.earlierKills or 0
         local total = earlierKills + math.max(progress.expected, progress.kills) + progress.remaining
         if total <= 0 then
             return y
         end
-        local top, height = y - 4, 13
+        local top, height = y + 2, 9
         local isUnlucky = progress.isUnlucky
         -- Drops collected before counting began: a muted start, as long as their kills would be on average; then
         -- the kills, and the kills still to go
-        local innerLeft, innerTop, inner, innerHeight =
-            State.detail:addStatBar(TEXT_LEFT, top, getTextWidth(), height, {
-                { share = earlierKills / total, color = EARLIER_COLOR },
-                { share = progress.kills / total, color = isUnlucky and UNLUCKY_COLOR or LUCKY_COLOR },
-                { share = progress.remaining / total, color = TO_GO_COLOR },
-            })
+        local innerLeft, innerTop, inner, innerHeight = State.detail:addStatBar(left, top, width, height, {
+            { share = earlierKills / total, color = EARLIER_COLOR },
+            { share = progress.kills / total, color = isUnlucky and UNLUCKY_COLOR or LUCKY_COLOR },
+            { share = progress.remaining / total, color = TO_GO_COLOR },
+        })
         if (progress.drops or 0) > 0 then
             -- Where an average player would be for the drops got
             local mark = State.detail:addImage(
@@ -609,30 +643,159 @@ do
         local textColor = isUnlucky and COLORS.warning or COLORS.softInk
         local textHeight = State.detail:addText(
             composeKillText(progress, textColor),
-            TEXT_LEFT,
+            left,
             top + height + 2,
-            { font = "GameFontHighlightSmall", color = textColor, width = getTextWidth() }
+            { font = "GameFontHighlightSmall", color = textColor, width = width }
         )
         return top + height + 4 + (type(textHeight) == "number" and textHeight or 12) + 2
     end
 
-    ---An item that drops: each creature with its chance, behind a dot in the colour of its spawn points on the
-    ---map, then the place, to click to turn the map there.
-    ---@param shading { shades: table, sourceIndex: number? } The objectives' colours on the map
-    ---@return number y Below the lines
-    local function addSourceLines(y, entry, objectiveIndex, objectiveDetail, shading)
+    ---One ledger row: the way's icon and its word in the key, what the row says beside it.
+    ---@param row LedgerRow
+    ---@return number y Below it
+    local function addLedgerRow(y, row)
+        local way = WAYS[row.way]
+        local top, left, width = y, TEXT_LEFT, getTextWidth()
+        if way.word then
+            -- The word on the value's line; the icon centred on the word as the font draws it (its height differs
+            -- from one client and language to another)
+            local wordHeight = State.detail:addText(
+                ns.L(way.word),
+                TEXT_LEFT + WAY_ICON_SIZE + 3,
+                y,
+                { font = "GameFontHighlightSmall", color = COLORS.brown, isSingleLine = true }
+            )
+            local atlas = row.atlas or way.atlas
+            local fit = ICON_FITS[atlas] or AS_DRAWN
+            local size = math.floor(WAY_ICON_SIZE * fit[1] + 0.5)
+            local middleX, middleY = TEXT_LEFT + WAY_ICON_SIZE / 2, y + (tonumber(wordHeight) or WAY_ICON_SIZE) / 2
+            local iconLeft = math.floor(middleX - size / 2 + fit[2] * size + 0.5)
+            local iconTop = math.floor(middleY - size / 2 + fit[3] * size + 0.5)
+            State.detail:addIcon(iconLeft, iconTop, size, { atlas = atlas })
+            left, width = TEXT_LEFT + KEY_WIDTH, getTextWidth() - KEY_WIDTH
+        end
+        for _, line in ipairs(row.lines or {}) do
+            y = addValueLine(y, line, left, width)
+        end
+        if row.wideLines and #row.wideLines > 0 then
+            y = math.max(y, top + WAY_ICON_SIZE + 2) -- (under the key's icon)
+            left, width = TEXT_LEFT, getTextWidth()
+            for _, line in ipairs(row.wideLines) do
+                y = addValueLine(y, line, left, width)
+            end
+        end
+        if row.progress then
+            y = addKillBar(y, row.progress, left, width)
+        end
+        return (way.word and math.max(y, top + WAY_ICON_SIZE + 2) or y) + 1
+    end
+
+    ---@param rows LedgerRow[]
+    ---@return number y Below the ledger
+    local function addLedger(y, rows)
+        if next(rows) ~= nil then
+            y = y + LEDGER_GAP -- (room under the line it belongs to: the rows' icons stand taller than their text)
+        end
+        for _, row in ipairs(rows) do
+            y = addLedgerRow(y, row)
+        end
+        return y + 5
+    end
+
+    ---A to-do's own line: the objective, the event, the turn-in.
+    ---@return number y Below it
+    local function addLabel(y, text, color)
+        local height =
+            State.detail:addText(text, TEXT_LEFT, y, { font = "QuestFont", color = color, width = getTextWidth() })
+        return y + height + 3
+    end
+
+    ---@return table? line The vendor of an item nearest the player, by name, then their place to click
+    local function composeVendorLine(vendorId, questId)
+        local name = vendorId and ns.Database.getNpcField(vendorId, "name")
+        if not name then
+            return nil
+        end
+        local places = {}
+        ns.Location.addNpcPlaces(places, vendorId)
+        local _, _, place = ns.Geometry.getNearest(places, ns.Geometry.getPlayerPosition(), ns.Database.getUiMapId)
+        place = place or places[1]
+        if not place then
+            return { text = name }
+        end
+        return composePlaceLine(
+            place,
+            { prefix = name .. ",", handleClick = showObjectivePlace, data = { questId = questId, place = place } }
+        )
+    end
+
+    -- An item's ways to get it (Location.getWaysToGet), each a ledger row
+    local WAY_ROWS = {
+        gather = function(way)
+            return { way = "gather", lines = { table.concat(way.zoneNames, ", ") } }
+        end,
+        mine = function(way)
+            return { way = "mine", lines = { table.concat(way.zoneNames, ", ") } }
+        end,
+        buy = function(way, detail, questId)
+            if way.vendorKinds then
+                local kinds = way.vendorKinds
+                return {
+                    way = "buy",
+                    lines = { #kinds > 1 and ns.L("any %s or %s", kinds[1], kinds[2]) or ns.L("any %s", kinds[1]) },
+                }
+            end
+            local lines = { composeVendorLine(way.vendorId, questId) }
+            if way.otherCount > 0 then
+                lines[#lines + 1] =
+                    ns.Lp(way.otherCount, "+ %d other vendor, on the map", "+ %d other vendors, on the map")
+            end
+            return { way = "buy", lines = lines }
+        end,
+        make = function(_, detail)
+            local recipe = ns.Crafting.getRecipe(detail.itemId)
+            return {
+                way = "make",
+                atlas = recipe and ns.Crafting.PROFESSION_ATLASES[recipe.skillLineId],
+                lines = { ns.Crafting.describeRecipe(detail.itemId) },
+            }
+        end,
+        auction = function(way)
+            local money = ns.Widgets.formatMoney(way.price * way.count)
+            local text = way.count > 1 and ns.Lp(way.count, "%d for about %s", "%d for about %s", money)
+                or ns.L("about %s", money)
+            return { way = "auction", lines = { text } }
+        end,
+        bank = function(way)
+            return { way = "bank", lines = { ns.Lp(way.count, "%d waiting", "%d waiting") } }
+        end,
+    }
+
+    ---@return LedgerRow[] rows An item's ways to get it, a row each
+    local function composeWayRows(detail, questId)
+        local rows = {}
+        for _, way in ipairs(detail.ways or {}) do
+            rows[#rows + 1] = WAY_ROWS[way.kind](way, detail, questId)
+        end
+        return rows
+    end
+
+    ---@return LedgerRow row Where an item drops: zone by zone, each creature with its chance behind a dot in the colour
+    ---of its spawn points on the map (composeDropZoneLines); "Loot" when only objects hold it, chests and the like
+    local function composeHuntRow(entry, objectiveIndex, detail, shading)
         local view = Spoiled.view
-        local lines = composeDropZoneLines(objectiveDetail.zones, "log:" .. entry.questId .. ":" .. objectiveIndex, {
+        local lines = composeDropZoneLines(detail.zones, "log:" .. entry.questId .. ":" .. objectiveIndex, {
             handleClick = showObjectivePlace,
             questId = entry.questId,
             isByCreature = objectiveIndex == shading.sourceIndex,
             objectiveShade = shading.shades[objectiveIndex],
             view = view,
-            itemId = objectiveDetail.itemId,
+            itemId = detail.itemId,
+            isTerse = true,
         })
         if view and view.objectives ~= "exact" and view.objectives ~= "rough" then
             -- (the creatures' zones held back: the places found, or the zone a hint gave)
-            local place = objectiveDetail.place
+            local place = detail.place
             for _, line in
                 ipairs(
                     Spoiled.composeWhere(
@@ -647,25 +810,46 @@ do
                 lines[#lines + 1] = type(line) == "table" and line or { text = line }
             end
         end
-        for _, line in ipairs(lines) do
-            line.font = "GameFontHighlightSmall"
-            y = y + addStepLine(y, line, TEXT_LEFT, getTextWidth()) + 3
+        local isObjectsOnly = true
+        for _, zone in ipairs(detail.zones) do
+            for _, source in ipairs(zone.sources) do
+                isObjectsOnly = isObjectsOnly and source.objectId ~= nil
+            end
         end
-        return y + 6
+        -- Its first line (how many creatures, or the one zone) beside the key; the zones and their creatures under
+        -- it, the line's full width
+        local wideLines = {}
+        for index = 2, #lines do
+            wideLines[#wideLines + 1] = lines[index]
+        end
+        return { way = isObjectsOnly and "loot" or "hunt", lines = { lines[1] }, wideLines = wideLines }
     end
 
-    ---Where an objective that is not an item that drops is done (those list their creatures by zone): what it is
-    ---and where, as the Spoilers choice lets it be told.
-    ---@return string|table|nil where For addLine
-    ---@return table? unplacedDetail The objective's detail when nothing can be marked on the map
-    local function composeObjectiveWhere(entry, objectiveIndex, objectiveDetail)
-        local place = objectiveDetail.place
-        if not place then
-            -- Nothing to mark on the map: what can be done instead, and the quest's own words on hover
-            return QuestPage.composeWaysToGet(objectiveDetail), objectiveDetail
-        end
-        local view = Spoiled.view
-        local sourceText = objectiveDetail.sourceText
+    ---@return LedgerRow[] rows For an objective the database puts nowhere on the map: what waits in the bank and what the
+    ---Auction House asks (with Auctionator), its source when known, and why there is no mark. The quest's own words are
+    ---on hover.
+    local function composeUnplacedRows(detail)
+        local rows = detail.itemId
+                and composeWayRows({
+                    itemId = detail.itemId,
+                    ways = ns.Location.getWaysToGet(detail.itemId, detail.stillNeeded),
+                })
+            or {}
+        local lines = { detail.sourceText } -- (its source, when known, first)
+        lines[#lines + 1] = ns.L("Not on the map: the quest database does not say where")
+        lines[#lines + 1] = "|cff8a7350" .. ns.L("Point at it for what the quest says") .. "|r"
+        rows[#rows + 1] = { way = "where", lines = lines }
+        return rows
+    end
+    QuestPage.composeUnplacedRows = composeUnplacedRows
+
+    -- What an objective with a place on the map asks, by its type: a creature to kill, an object to use
+    local PLACED_WAYS = { monster = "kill", object = "use" }
+
+    ---@return LedgerRow row Where an objective that is not an item that drops is done (those list their creatures by
+    ---zone): what it is and where, as the Spoilers choice lets it be told
+    local function composePlacedRow(entry, objectiveIndex, detail)
+        local place, view, sourceText = detail.place, Spoiled.view, detail.sourceText
         local where = (not view or view.objectives == "exact")
                 and composePlaceLine(place, {
                     prefix = sourceText and (sourceText .. DOT:gsub(" $", "")) or nil,
@@ -673,8 +857,9 @@ do
                     data = { questId = entry.questId, place = place },
                 })
             or nil
+        local lines = { where }
         if view then
-            where = Spoiled.composeWhere(
+            lines = Spoiled.composeWhere(
                 view,
                 entry.questId,
                 objectiveIndex,
@@ -683,7 +868,20 @@ do
                 where
             )
         end
-        return where
+        return { way = PLACED_WAYS[detail.objective.type] or "where", lines = lines }
+    end
+
+    ---@return LedgerRow[] rows The ledger under an objective still to do
+    ---@return boolean isUnplaced Nothing of it is on the map: the quest's own words are on hover
+    local function composeObjectiveRows(entry, objectiveIndex, detail, shading)
+        if detail.ways and #detail.ways > 0 then
+            return composeWayRows(detail, entry.questId), false
+        elseif detail.zones then
+            return { composeHuntRow(entry, objectiveIndex, detail, shading) }, false
+        elseif not detail.place then
+            return composeUnplacedRows(detail), true
+        end
+        return { composePlacedRow(entry, objectiveIndex, detail) }, false
     end
 
     ---A count reads inside the line, as the game writes it: "4/10 Syndicate Footpad slain".
@@ -697,47 +895,37 @@ do
         return objective.isFinished and (count .. " " .. label) or ("|cff6a3d00" .. count .. "|r " .. label)
     end
 
-    ---One objective: the game's own checkbox, ticked in gold once it is done; its line, where it is done, and the
-    ---kills it took so far.
+    ---One objective: the game's own checkbox, ticked in gold once it is done; its line, and under it the ledger of
+    ---the ways to do it, with the kills it took so far.
     ---@return number y Below it
-    local function addObjective(y, entry, objectiveIndex, objectiveDetail, shading)
-        local objective = objectiveDetail.objective
-        local color = objective.isFinished and COLORS.softInk or COLORS.ink
+    local function addObjective(y, entry, objectiveIndex, detail, shading)
+        local objective = detail.objective
         State.detail:addIcon(PADDING - 2, y - 2, CHECKBOX_SIZE, CHECKBOX_IMAGE)
         if objective.isFinished then
             State.detail:addIcon(PADDING - 2, y - 2, CHECKBOX_SIZE, CHECKBOX_TICK, nil, 1)
+            return addLabel(y, formatObjectiveLabel(objective), COLORS.softInk) + 6
         end
-        local label = formatObjectiveLabel(objective)
-        if not objective.isFinished and objectiveDetail.zones ~= nil then
-            local height =
-                State.detail:addText(label, TEXT_LEFT, y, { font = "QuestFont", color = color, width = getTextWidth() })
-            y = addSourceLines(y + height + 2, entry, objectiveIndex, objectiveDetail, shading)
-        else
-            local where, unplacedDetail
-            if not objective.isFinished then
-                where, unplacedDetail = composeObjectiveWhere(entry, objectiveIndex, objectiveDetail)
-            end
-            local top = y
-            y = addLine(y, label, color, where)
-            if unplacedDetail then
-                -- Pointed at, the objective shows what the quest itself says, as the game's tooltip
-                State.detail:addButton(
-                    TEXT_LEFT - TO_DO_LEAD,
-                    top - 2,
-                    getTextWidth() + TO_DO_LEAD,
-                    math.max(y - top - 4, 14),
-                    nil,
-                    { questId = entry.questId, title = entry.title, label = objective.label },
-                    QuestPage.showQuestWords
-                )
-            end
-        end
+        local top = y
+        y = addLabel(y, formatObjectiveLabel(objective), COLORS.ink)
+        local rows, isUnplaced = composeObjectiveRows(entry, objectiveIndex, detail, shading)
         local progress = ns.settings.shouldCountKills
-            and not objective.isFinished
             and objective.type == "item"
             and ns.KillCounter.getProgress(entry.questId, objectiveIndex, objective)
         if progress then
-            y = addKillBar(y, progress)
+            rows[#rows + 1] = { way = "kills", progress = progress }
+        end
+        y = addLedger(y, rows)
+        if isUnplaced then
+            -- Pointed at, the objective shows what the quest itself says, as the game's tooltip
+            State.detail:addButton(
+                TEXT_LEFT - TO_DO_LEAD,
+                top - 2,
+                getTextWidth() + TO_DO_LEAD,
+                math.max(y - top - 4, 14),
+                nil,
+                { questId = entry.questId, title = entry.title, label = objective.label },
+                QuestPage.showQuestWords
+            )
         end
         return y
     end
@@ -758,19 +946,33 @@ do
         if view and not view.isTurnInShown then
             eventPlace = nil -- (where it happens is the turn-in's place, held back)
         end
-        local happensAt = entry.finisherName and ns.L("Happens at %s", entry.finisherName)
-            or ns.L("Happens at the quest giver")
-        return addLine(
-            y,
-            entry.eventText,
-            COLORS.ink,
-            eventPlace and composePlaceLine(eventPlace, { prefix = happensAt .. "," }) or happensAt
-        )
+        local who = entry.finisherName or ns.L("the quest giver")
+        y = addLabel(y, entry.eventText, COLORS.ink)
+        return addLedger(y, {
+            { way = "at", lines = { eventPlace and composePlaceLine(eventPlace, { prefix = who .. "," }) or who } },
+        })
     end
 
-    ---The turn-in closes the list: the last thing to do, or the only one left.
+    ---@return LedgerRow[] rows Ready to hand in: what the drops took, each counted objective's item with its bar and
+    ---kills against the kills an average player would have needed
+    local function composeKillRecapRows(entry)
+        local rows = {}
+        for objectiveIndex, objective in
+            ipairs(entry.isTurnIn and ns.settings.shouldCountKills and entry.objectives or {})
+        do
+            local progress = objective.type == "item"
+                and ns.KillCounter.getProgress(entry.questId, objectiveIndex, objective)
+            if progress and progress.kills > 0 then
+                rows[#rows + 1] =
+                    { way = "kills", lines = { objective.shownLabel or objective.label }, progress = progress }
+            end
+        end
+        return rows
+    end
+
+    ---The turn-in closes the list: the last thing to do, or the only one left; where, and what the drops took.
     ---@return number y Below it
-    local function addTurnInLine(y, entry)
+    local function addTurnIn(y, entry)
         local finisherPlaces = ns.Location.getFinisherPlaces(entry.questId)
         local _, _, finisherPlace =
             ns.Geometry.getNearest(finisherPlaces, ns.Geometry.getPlayerPosition(), ns.Database.getUiMapId)
@@ -782,44 +984,24 @@ do
             18,
             { kind = "turnIn", questId = entry.questId, isFocused = false, lines = {}, isPending = not entry.isTurnIn }
         )
-        local view = Spoiled.view
-        local turnInWhere = finisherPlace and composePlaceLine(finisherPlace) or nil
-        if view and view.turnIn == "met" and view.isTurnInShown and finisherPlace then
-            turnInWhere = composePlaceLine(finisherPlace, { suffix = ns.L("you have met them") })
-        elseif view and not view.isTurnInShown then
-            -- Held back: the name alone (the game's own words say it too); "once you met them" says they are not met yet
-            turnInWhere = view.turnIn == "met" and ns.L("Not met yet") or nil
-        end
-        return addLine(
+        y = addLabel(
             y,
             entry.finisherName and ns.L("Turn in to %s", entry.finisherName) or ns.L("Turn in to the quest giver"),
-            entry.isTurnIn and COLORS.darkGreen or COLORS.ink,
-            turnInWhere
+            entry.isTurnIn and COLORS.darkGreen or COLORS.ink
         )
-    end
-
-    ---Ready to hand in: what the drops took, each counted objective's item with its bar and kills against the kills
-    ---an average player would have needed.
-    ---@return number y Below them
-    local function addTurnInKillBars(y, entry)
-        for objectiveIndex, objective in
-            ipairs(entry.isTurnIn and ns.settings.shouldCountKills and entry.objectives or {})
-        do
-            local progress = objective.type == "item"
-                and ns.KillCounter.getProgress(entry.questId, objectiveIndex, objective)
-            if progress and progress.kills > 0 then
-                y = y
-                    + 2
-                    + State.detail:addText((objective.shownLabel or objective.label), TEXT_LEFT, y, {
-                        font = "GameFontHighlightSmall",
-                        color = COLORS.softInk,
-                        width = getTextWidth(),
-                        isSingleLine = true,
-                    })
-                y = addKillBar(y + 4, progress)
-            end
+        local view = Spoiled.view
+        local whereRow = finisherPlace and { way = "where", lines = { composePlaceLine(finisherPlace) } }
+        if view and view.turnIn == "met" and view.isTurnInShown and finisherPlace then
+            whereRow.lines[1] = composePlaceLine(finisherPlace, { suffix = ns.L("you have met them") })
+        elseif view and not view.isTurnInShown then
+            -- Held back: the name alone (the game's own words say it too); "once you met them" says they are not met yet
+            whereRow = view.turnIn == "met" and { way = "where", lines = { ns.L("Not met yet") } } or nil
         end
-        return y
+        local rows = { whereRow }
+        for _, row in ipairs(composeKillRecapRows(entry)) do
+            rows[#rows + 1] = row
+        end
+        return addLedger(y, rows)
     end
 
     ---The other zones the quest leads to; under the mouse every zone, a click turns the map to the next of them.
@@ -830,7 +1012,9 @@ do
             return y
         end
         local top = y
-        y = addBody(y, ns.Widgets.formatMoreZones(entry.otherZonesText, "6a3d00"), COLORS.softInk)
+        y = addLedger(y, {
+            { way = "also", lines = { ns.Widgets.formatMoreZones(entry.otherZonesText, "6a3d00") } },
+        })
         if entry.zoneIds then
             State.detail:addButton(
                 PADDING - 4,
@@ -845,7 +1029,7 @@ do
         return y
     end
 
-    ---What is left to do, counts first, each line with where it is done, ending with the turn-in.
+    ---What is left to do, counts first, each line with the ledger of its ways, ending with the turn-in.
     ---@return number y Below the list
     function addToDo(y, entry, details)
         y = addHeading(y, ns.L("To do"))
@@ -855,22 +1039,17 @@ do
         -- Done objectives left out as the tracker leaves them out, when the player chose that: the page and the
         -- tracker list the same steps. Each keeps its own number, which its colour on the map goes by.
         if view then
-            for _, objectiveDetail in ipairs(details) do
-                objectiveDetail.sourceText = Spoiled.keepSourceText(objectiveDetail, view)
+            for _, detail in ipairs(details) do
+                detail.sourceText = Spoiled.keepSourceText(detail, view)
             end
         end
-        local shownIndexes = {}
-        for index, objectiveDetail in ipairs(entry.isTurnIn and {} or details) do
-            if not (ns.settings.shouldHideDoneObjectives and objectiveDetail.objective.isFinished) then
-                shownIndexes[#shownIndexes + 1] = index
+        for index, detail in ipairs(entry.isTurnIn and {} or details) do
+            if not (ns.settings.shouldHideDoneObjectives and detail.objective.isFinished) then
+                y = addObjective(y, entry, index, detail, shading)
             end
-        end
-        for _, objectiveIndex in ipairs(shownIndexes) do
-            y = addObjective(y, entry, objectiveIndex, details[objectiveIndex], shading)
         end
         y = addEventLine(y, entry)
-        y = addTurnInLine(y, entry)
-        y = addTurnInKillBars(y, entry)
+        y = addTurnIn(y, entry)
         y = addOtherZones(y, entry)
         return y + 10
     end

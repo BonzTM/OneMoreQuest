@@ -86,7 +86,8 @@ local function composeLootLine(questId, itemIndex, npcId, isSpoiling)
     if isSpoiling then
         isDropShown, isChanceShown = isDropTold(questId, itemId, npcId)
     end
-    if not (isDropShown and (chance or ns.Drops.isDroppedBy(itemId, npcId))) then
+    -- (not every humanoid for a Healing Potion a vendor sells: Drops.isHuntedFrom)
+    if not (isDropShown and ns.Drops.isHuntedFrom(itemId, npcId)) then
         return nil
     end
     return { chance = isChanceShown and chance or nil, kind = "loot" }

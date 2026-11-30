@@ -997,6 +997,51 @@ function Widgets.getDifficultyColor(level)
     return Widgets.COLORS.gold
 end
 
+-- How light the difficulty colours stay on parchment: the game's yellow and green are made for dark frames
+Widgets.PARCHMENT_SHADE = 0.62
+
+---A level in the game's difficulty colour for the player, as quest titles are coloured.
+---@param shade number? How light the colour stays: 1 on dark frames, Widgets.PARCHMENT_SHADE on parchment
+---@return string text The number, coloured
+local function colorLevel(level, shade)
+    local color, factor = Widgets.getDifficultyColor(level), shade or 1
+    return string.format(
+        "|cff%02x%02x%02x%d|r",
+        color[1] * 255 * factor,
+        color[2] * 255 * factor,
+        color[3] * 255 * factor,
+        level
+    )
+end
+
+---A range of levels, each number in its own difficulty colour: "levels 30-34" can be grey at one end and yellow at
+---the other. The translation's numbers are swapped for the coloured ones, so the words stay where the language puts
+---them.
+---@param maxLevel number? The same as minLevel, or nil, for one level
+---@param shade number? Widgets.PARCHMENT_SHADE on parchment
+---@return string text "levels 30-34", or "level 30"
+function Widgets.formatLevels(minLevel, maxLevel, shade)
+    if maxLevel and maxLevel ~= minLevel then
+        return (ns.L("levels %d-%d"):gsub("%%d", "%%s")):format(
+            colorLevel(minLevel, shade),
+            colorLevel(maxLevel, shade)
+        )
+    end
+    return (ns.L("level %d"):gsub("%%d", "%%s")):format(colorLevel(minLevel, shade))
+end
+
+local dungeonMarkup -- (worked out at its first use: whether the client has the game's swirl)
+
+---@return string markup The game's dungeon swirl inside a line of text (the addon's own glyph where a client lacks it)
+function Widgets.getDungeonMarkup()
+    if not dungeonMarkup then
+        local hasAtlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("Dungeon")
+        dungeonMarkup = hasAtlas and "|A:Dungeon:14:14|a"
+            or "|TInterface\\AddOns\\OneMoreQuest\\Media\\GlyphDungeon:14|t"
+    end
+    return dungeonMarkup
+end
+
 ---@param distance number? In yards
 ---@return string text "35 yd", or "" when not known
 function Widgets.formatDistance(distance)

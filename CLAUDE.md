@@ -246,7 +246,12 @@ skipped is said too.
 
 - **The data generators:**
   - `bun tools/data/make-crafted-items.ts [build]` regenerates `Data/CraftedItems.lua` from the client's tables;
-  - `bun addonsim test sim/tools/gathering-nodes.lua` regenerates `Data/GatheringNodes.lua`.
+  - `bun addonsim test sim/tools/gathering-nodes.lua` regenerates `Data/GatheringNodes.lua`;
+  - `bun tools/data/make-hidden-quests.ts [bundle tag]` regenerates `Data/HiddenQuests.lua` from Questie's blacklist
+    and QuestieDB's traces (the latest Questie release by default): run it after a Questie or QuestieDB release.
+- **Checking QuestieDB:** `bun tools/data/check-questiedb.ts [build] > report.md` compares the simulator's QuestieDB
+  with the newest Forever client's tables (wago.tools): Forever's quest IDs it lacks, and experience amounts no
+  difficulty pays at their level. A list to report to QuestieDB.
 
   Generated files are never edited by hand.
 - **Releasing** (README.md, Releasing): a merge to main that raises the version (`bun run release:version patch`:
