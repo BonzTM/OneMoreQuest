@@ -45,7 +45,8 @@ local cursor = 0
 local activeQuestId -- the quest shown in full right now
 local isRefreshQueued = false
 
-local rowHeights = { title = 17, text = 15, zone = 16 } -- each kind of line's height, from its font's size (refresh)
+-- Each kind of line's height, from its font's size (refresh); a group's heading as tall as the tracker's own band
+local rowHeights = { title = 17, text = 15, zone = 16, header = 22 }
 local LOG_FILLING = { 1, 0.6, 0.48 } -- the log's count once two places or fewer are left
 local COUNT_COLOR = { 0.9, 0.9, 0.9 }
 
@@ -250,6 +251,14 @@ local function handleSectionClick(row, mouseButton)
 end
 
 local function handleRowClick(row, mouseButton)
+    if row.trackerGroup then
+        -- A group's heading (Professions): a click folds it, as the tracker's own band folds the tracker
+        if mouseButton ~= "RightButton" then
+            ns.TrackerSections.toggleGroupCollapsed(row.trackerGroup)
+            Tracker.refresh()
+        end
+        return
+    end
     if row.trackerSection then
         handleSectionClick(row, mouseButton)
         return
@@ -316,6 +325,63 @@ end
 -- every few yards walked, asks nothing of the game, and a kill counted changes the one count.
 local remember = ns.Widgets.remember
 
+---The game's own tracker header's band, on a frame: dark, fading out at both ends a little past its sides, edged
+---above and below in faint gold. Its textures lie under the frame's words (BACKGROUND and BORDER).
+---@return Texture[] parts
+local function createHeaderBand(owner)
+    local parts = {}
+    for index, side in ipairs({ "LEFT", "RIGHT" }) do
+        local half = owner:CreateTexture(nil, "BACKGROUND")
+        half:SetColorTexture(1, 1, 1, 1)
+        if side == "LEFT" then
+            half:SetPoint("TOPLEFT", owner, "TOPLEFT", -SIDE_MARGIN, 0)
+            half:SetPoint("BOTTOMRIGHT", owner, "BOTTOM", 0, 0)
+        else
+            half:SetPoint("TOPLEFT", owner, "TOP", 0, 0)
+            half:SetPoint("BOTTOMRIGHT", owner, "BOTTOMRIGHT", SIDE_MARGIN, 0)
+        end
+        if half.SetGradient and CreateColor then
+            local clear, dark = CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, HEADER_BAND_ALPHA)
+            half:SetGradient("HORIZONTAL", side == "LEFT" and clear or dark, side == "LEFT" and dark or clear)
+        else
+            half:SetColorTexture(0, 0, 0, HEADER_BAND_ALPHA / 2)
+        end
+        parts[index] = half
+    end
+    for _, edge in ipairs({ "TOP", "BOTTOM" }) do
+        local line = owner:CreateTexture(nil, "BORDER")
+        line:SetColorTexture(1, 0.82, 0, 0.33)
+        line:SetHeight(1)
+        line:SetPoint(edge .. "LEFT", owner, edge .. "LEFT", 0, 0)
+        line:SetPoint(edge .. "RIGHT", owner, edge .. "RIGHT", 0, 0)
+        parts[#parts + 1] = line
+    end
+    return parts
+end
+
+---A row's look as a group's heading (Professions, Collections), as the game's tracker heads each of its parts: the
+---header's band and its gold chevron, made the first time the row heads a group.
+local function setGroupLook(row, isGroup, isCollapsed)
+    if isGroup and not row.groupParts then
+        row.groupParts = createHeaderBand(row)
+        local chevron = row:CreateTexture(nil, "ARTWORK")
+        chevron:SetSize(12, 12)
+        chevron:SetPoint("CENTER", row, "LEFT", 10, 0)
+        chevron:SetVertexColor(GOLD[1], GOLD[2], GOLD[3], 1)
+        row.groupParts[#row.groupParts + 1] = chevron
+        row.groupChevron = chevron
+    end
+    if isGroup then
+        row.groupChevron:SetTexture(MEDIA .. (isCollapsed and "ChevronRight" or "ChevronDown"))
+    end
+    if row.groupParts and row.isGroupShown ~= isGroup then
+        row.isGroupShown = isGroup
+        for _, part in ipairs(row.groupParts) do
+            part:SetShown(isGroup)
+        end
+    end
+end
+
 local function createRow()
     local row = remember(CreateFrame("Button", nil, content))
     row.want = {} -- what the row is to show, gathered as it is filled (addRow), then put on its parts (flushRow)
@@ -327,6 +393,8 @@ local function createRow()
     row.rightText:SetPoint("RIGHT", row, "RIGHT", 0, 0)
     row.portraits = {} -- the party's faces, under the focused quest's title
     row.slotFrames = {} -- other addons' slots on it (TrackerButtons), made as they are first needed
+    -- A group heading's band and chevron, made the first time the row heads a group (setGroupLook)
+    row.groupParts, row.groupChevron, row.isGroupShown = false, false, false
     row.chainIcon = remember(row:CreateTexture(nil, "ARTWORK"))
     row.chainIcon:SetTexture(CHAIN_ICON)
     row.chainIcon:SetVertexColor(TAN[1], TAN[2], TAN[3])
@@ -495,6 +563,7 @@ local function flushRow()
         row.icon:SetTexture(want.icon)
     end
     row.icon:SetShown(want.icon ~= nil)
+    setGroupLook(row, want.isGroup, want.isGroupCollapsed)
     for index = want.faces + 1, #row.portraits do
         row.portraits[index]:Hide()
     end
@@ -514,8 +583,9 @@ local function addRow(height, indent)
     end
     row.entry, row.zoneId, row.isCollapsed, row.isZonesLine, row.isHintLine = currentEntry, nil, nil, false, false
     row.zoneName, row.zoneQuestIds, row.isTitle = nil, nil, nil
-    row.trackerSection, row.trackerLine = false, false
+    row.trackerSection, row.trackerLine, row.trackerGroup = false, false, false
     local want = row.want
+    want.isGroup, want.isGroupCollapsed = false, false
     want.height, want.top, want.indent = height, cursor, indent or 0
     want.leftText, want.rightText = "", ""
     want.leftFont, want.rightFont, want.leftColor, want.rightColor = nil, nil, nil, nil
@@ -1673,37 +1743,7 @@ function Tracker.create()
 
     -- The game's own tracker header: "Quests" on a dark band that fades out at both ends, edged above and
     -- below in faint gold, with the gold "-" button at the right that folds the tracker away to its title
-    local band = frame.header:CreateTexture(nil, "BACKGROUND")
-    band:SetAllPoints(frame.header)
-    band:SetColorTexture(1, 1, 1, 1)
-    local function setFade(texture, alpha)
-        if texture.SetGradient and CreateColor then
-            -- Faded at the left end only; a second texture fades the right end
-            texture:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0), CreateColor(0, 0, 0, alpha))
-        else
-            texture:SetColorTexture(0, 0, 0, alpha / 2)
-        end
-    end
-    band:ClearAllPoints()
-    band:SetPoint("TOPLEFT", frame.header, "TOPLEFT", -SIDE_MARGIN, 0)
-    band:SetPoint("BOTTOMRIGHT", frame.header, "BOTTOM", 0, 0)
-    setFade(band, HEADER_BAND_ALPHA)
-    local bandRight = frame.header:CreateTexture(nil, "BACKGROUND")
-    bandRight:SetColorTexture(1, 1, 1, 1)
-    bandRight:SetPoint("TOPLEFT", frame.header, "TOP", 0, 0)
-    bandRight:SetPoint("BOTTOMRIGHT", frame.header, "BOTTOMRIGHT", SIDE_MARGIN, 0)
-    if bandRight.SetGradient and CreateColor then
-        bandRight:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, HEADER_BAND_ALPHA), CreateColor(0, 0, 0, 0))
-    else
-        bandRight:SetColorTexture(0, 0, 0, HEADER_BAND_ALPHA / 2)
-    end
-    for _, edge in ipairs({ "TOP", "BOTTOM" }) do
-        local line = frame.header:CreateTexture(nil, "BORDER")
-        line:SetColorTexture(1, 0.82, 0, 0.33)
-        line:SetHeight(1)
-        line:SetPoint(edge .. "LEFT", frame.header, edge .. "LEFT", 0, 0)
-        line:SetPoint(edge .. "RIGHT", frame.header, edge .. "RIGHT", 0, 0)
-    end
+    createHeaderBand(frame.header)
     -- The game's own tracker arrow at the left folds the tracker to its band, and back
     frame.foldButton = CreateFrame("Button", nil, frame.header)
     frame.foldButton:SetSize(16, 16)
@@ -2049,13 +2089,14 @@ local function addFilterNote(shownGroups, hiddenCount)
     addInfoRow(ns.Lp(hiddenCount, "%d more hidden by the filter", "%d more hidden by the filter"), GREY)
 end
 
----Another addon's section's heading, as a zone's: its title plain, how many of its lines are still to do.
+---Another addon's section's heading, as a zone's: its title plain, how many of its counted lines are still short
+---(a line of words alone, such as where a collectable drops, is not counted).
 local function addSectionHeading(shown, isCollapsed)
     local row = addRow(rowHeights.zone)
     row.trackerSection = shown
     local section, toDo = shown.section, 0
     for _, line in ipairs(section.lines) do
-        toDo = toDo + (line.isDone and 0 or 1)
+        toDo = toDo + ((line.need and not line.isDone) and 1 or 0)
     end
     row.want.leftFont, row.want.leftColor = Look.getFont("zone"), TAN
     row.want.leftText = (isCollapsed and "+ " or "") .. section.title
@@ -2089,7 +2130,21 @@ local function addSectionLine(shown, line)
     end
 end
 
----Other addons' sections (TrackerSections), under the quests: each a heading and, open, its lines.
+---A group's heading (Professions, Collections), as the game's tracker heads its parts: its title on the header's
+---band, its chevron folding it.
+local function addGroupHeading(group, isCollapsed)
+    local row = addRow(rowHeights.header)
+    row.trackerGroup = group
+    local want = row.want
+    want.isGroup, want.isGroupCollapsed = true, isCollapsed
+    want.indent = 21 -- (after the chevron, as the tracker's title)
+    want.leftFont, want.leftColor, want.leftText = Look.getFont("header"), GOLD, ns.L(group)
+    want.mouse = true
+    addGap(6)
+end
+
+---Other addons' sections (TrackerSections), under the quests: each a heading and, open, its lines. The sections of
+---one of OneMoreQuest's own parts (the recipes tracked: Professions) come under their group's heading.
 ---@return number count How many sections there are, drawn or not
 local function drawOutsideSections(isFolded)
     local sections = ns.TrackerSections.getShown()
@@ -2097,17 +2152,26 @@ local function drawOutsideSections(isFolded)
         return #sections
     end
     local isBanded = Tracker.getBackgroundMode() == "bands"
+    local group, isGroupCollapsed = nil, false
     for _, shown in ipairs(sections) do
-        local top = cursor
-        local isCollapsed = ns.TrackerSections.isCollapsed(shown)
-        addSectionHeading(shown, isCollapsed)
-        if isBanded then
-            placeBand(top, cursor)
+        if shown.group ~= group then
+            group, isGroupCollapsed = shown.group, shown.group and ns.TrackerSections.isGroupCollapsed(shown.group)
+            if group then
+                addGroupHeading(group, isGroupCollapsed)
+            end
         end
-        for index = 1, isCollapsed and 0 or #shown.section.lines do
-            addSectionLine(shown, shown.section.lines[index])
+        if not (group and isGroupCollapsed) then
+            local top = cursor
+            local isCollapsed = ns.TrackerSections.isCollapsed(shown)
+            addSectionHeading(shown, isCollapsed)
+            if isBanded then
+                placeBand(top, cursor)
+            end
+            for index = 1, isCollapsed and 0 or #shown.section.lines do
+                addSectionLine(shown, shown.section.lines[index])
+            end
+            addGap(10)
         end
-        addGap(10)
     end
     return #sections
 end

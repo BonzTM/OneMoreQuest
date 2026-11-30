@@ -250,6 +250,273 @@ test("another addon's tracker sections: drawn under the quests, asked only after
     expectEqual(ns.settings.collapsedTrackerSections["Gatherer:smelting"], true, "kept with the settings")
 end)
 
+---The game's recipe tracking, as Forever has it: one tracked recipe (Justicar's Pauldrons) of three reagent slots,
+---one of them optional, and a currency; Solid Grinding Stone's name not sent by the server yet
+local function installRecipeGame()
+    local game =
+        { tracked = { 16664 }, opened = {}, untracked = {}, requested = {}, names = { [3860] = "Mithril Bar" } }
+    local saved = { C_TradeSkillUI, C_Item, C_CurrencyInfo, ItemUtil, IsModifiedClick, RETRIEVING_ITEM_INFO }
+    C_TradeSkillUI = {
+        GetRecipesTracked = function(isRecraft)
+            return isRecraft and {} or game.tracked
+        end,
+        GetRecipeSchematic = function()
+            return {
+                name = "Justicar's Pauldrons",
+                reagentSlotSchematics = {
+                    { required = true, quantityRequired = 20, reagents = { { itemID = 3860 } } },
+                    { required = true, quantityRequired = 2, reagents = { { itemID = 7966 } } },
+                    { required = false, quantityRequired = 1, reagents = { { itemID = 9999 } } },
+                    { required = true, quantityRequired = 5, reagents = { { currencyID = 99 } } },
+                },
+            }
+        end,
+        IsRecipeProfessionLearned = function()
+            return true
+        end,
+        OpenRecipe = function(recipeId)
+            game.opened[#game.opened + 1] = recipeId
+        end,
+        SetRecipeTracked = function(recipeId, isTracked)
+            game.untracked[#game.untracked + 1] = recipeId .. "," .. tostring(isTracked)
+        end,
+        GetRecipeLink = function() end,
+    }
+    C_Item = {
+        GetItemNameByID = function(itemId)
+            return game.names[itemId]
+        end,
+        RequestLoadItemDataByID = function(itemId)
+            game.requested[#game.requested + 1] = itemId
+        end,
+        GetItemCount = function(itemId)
+            return itemId == 3860 and 26 or 1
+        end,
+        GetItemIconByID = function()
+            return 133232
+        end,
+    }
+    C_CurrencyInfo = {
+        GetCurrencyInfo = function()
+            return { name = "Honor", quantity = 3, iconFileID = 463448 }
+        end,
+    }
+    ItemUtil, RETRIEVING_ITEM_INFO = nil, "Retrieving item information"
+    IsModifiedClick = function()
+        return false
+    end
+    function game.restore()
+        C_TradeSkillUI, C_Item, C_CurrencyInfo, ItemUtil, IsModifiedClick, RETRIEVING_ITEM_INFO = unpack(saved, 1, 6)
+    end
+    return game
+end
+
+test("the recipes tracked in a profession window: in the tracker with their reagents, as the game's tracker", function()
+    local ns = createAddon()
+    local game = installRecipeGame()
+    createModule(ns, "TrackerSections")
+    ns.Tracker.create()
+    ns.Tracker.refresh()
+    local function readLines()
+        local texts = {}
+        for _, line in ipairs(ns.Tracker.getDrawnLines()) do
+            texts[#texts + 1] = line.left .. "|" .. line.right
+        end
+        return table.concat(texts, ";")
+    end
+    expectEqual(
+        readLines(),
+        "Professions|;Justicar's Pauldrons|2;26/20 Mithril Bar|;|cffffd1001/2|r Retrieving item information|;"
+            .. "|cffffd1003/5|r Honor|",
+        "under Professions, the recipe, then each reagent it needs (the optional one left out)"
+    )
+    -- The group's heading folds it, as the game's tracker folds its parts
+    local heading = ns.Tracker.getDrawnLines()[1]
+    heading.row:GetScript("OnClick")(heading.row, "LeftButton")
+    expectEqual(readLines(), "Professions|", "folded")
+    heading.row:GetScript("OnClick")(heading.row, "LeftButton")
+    expectEqual(table.concat(game.requested, ","), "7966", "the name not sent yet asked of the server")
+    -- The name comes: drawn again
+    game.names[7966] = "Solid Grinding Stone"
+    for _, module in ipairs(ns.getModules()) do
+        if module.name == "TrackedRecipes" then
+            module.events.ITEM_DATA_LOAD_RESULT(7966, true)
+        end
+    end
+    ns.Tracker.refresh()
+    expectEqual(readLines():find("1/2|r Solid Grinding Stone", 1, true) ~= nil, true, "its name: " .. readLines())
+    -- A click on a reagent opens the recipe; the right click's menu stops tracking it
+    local drawn = ns.Tracker.getDrawnLines()
+    drawn[3].row:GetScript("OnClick")(drawn[3].row, "LeftButton")
+    expectEqual(table.concat(game.opened, ","), "16664", "the recipe opened")
+    local buttons = {}
+    local root = {
+        CreateTitle = function() end,
+        CreateButton = function(_, text, callback)
+            buttons[text] = callback
+            return {}
+        end,
+    }
+    local savedMenu = MenuUtil
+    MenuUtil = {
+        CreateContextMenu = function(owner, generator)
+            generator(owner, root)
+        end,
+    }
+    drawn[2].row:GetScript("OnClick")(drawn[2].row, "RightButton")
+    MenuUtil = savedMenu
+    expectEqual(buttons["Open recipe"] ~= nil, true, "the menu opens the recipe")
+    buttons["Untrack"]()
+    expectEqual(table.concat(game.untracked, ","), "16664,false", "and stops tracking it")
+    -- No recipe tracked: nothing drawn
+    game.tracked = {}
+    for _, module in ipairs(ns.getModules()) do
+        if module.name == "TrackedRecipes" then
+            module.events.TRACKED_RECIPE_UPDATE(16664, false)
+        end
+    end
+    ns.Tracker.refresh()
+    expectEqual(readLines(), "", "no recipe, no section")
+    game.restore()
+end)
+
+---The game's collections tracking, as Forever has it: an appearance tracked, dropped by a boss whose place is known,
+---and a mount sold by a vendor not yet known to the client
+local function installCollectionsGame()
+    local APPEARANCE, MOUNT, VENDOR, ENCOUNTER = 0, 1, 1, 2
+    local game = { tracked = { [APPEARANCE] = { 4001 }, [MOUNT] = { 77 } }, stopped = {}, opened = {}, waypoint = nil }
+    local saved = { C_ContentTracking, C_SuperTrack, ContentTrackingUtil, Enum.ContentTrackingType }
+    local savedEnums = {
+        Enum.ContentTrackingTargetType,
+        Enum.ContentTrackingResult,
+        Enum.ContentTrackingStopType,
+    }
+    Enum.ContentTrackingType = { Appearance = APPEARANCE, Mount = MOUNT }
+    Enum.ContentTrackingTargetType = { Vendor = VENDOR, JournalEncounter = ENCOUNTER, Achievement = 3, Profession = 4 }
+    Enum.ContentTrackingResult = { Success = 0, DataPending = 1, Failure = 2 }
+    Enum.ContentTrackingStopType = { Manual = 0, Collected = 1 }
+    local names = { [4001] = "Deadman's Hand", [77] = "Swift Raptor" }
+    C_ContentTracking = {
+        GetCollectableSourceTrackingEnabled = function()
+            return true
+        end,
+        GetCollectableSourceTypes = function()
+            return { APPEARANCE, MOUNT }
+        end,
+        GetTrackedIDs = function(trackableType)
+            return game.tracked[trackableType] or {}
+        end,
+        GetCurrentTrackingTarget = function(trackableType)
+            return trackableType == APPEARANCE and ENCOUNTER or VENDOR, trackableType == APPEARANCE and 501 or 601
+        end,
+        GetTitle = function(_, trackableId)
+            return names[trackableId]
+        end,
+        GetObjectiveText = function(targetType)
+            return targetType == ENCOUNTER and "Drops from Mr. Smite" or nil
+        end,
+        GetBestMapForTrackable = function()
+            return 0, 1581
+        end,
+        IsNavigable = function()
+            return 0, true
+        end,
+        GetWaypointText = function()
+            return "Enter the Deadmines"
+        end,
+        IsTracking = function(trackableType, trackableId)
+            return game.tracked[trackableType][1] == trackableId
+        end,
+        StopTracking = function(trackableType, trackableId, stopType)
+            game.stopped[#game.stopped + 1] = trackableId .. "," .. stopType
+            game.tracked[trackableType] = {}
+        end,
+    }
+    C_SuperTrack = {
+        GetSuperTrackedContent = function()
+            return game.waypoint and APPEARANCE, game.waypoint
+        end,
+        SetSuperTrackedContent = function(_, trackableId)
+            game.waypoint = trackableId
+        end,
+    }
+    ContentTrackingUtil = {
+        ProcessChatLink = function()
+            return false
+        end,
+        OpenMapToTrackable = function(_, trackableId)
+            game.opened[#game.opened + 1] = trackableId
+        end,
+    }
+    function game.restore()
+        C_ContentTracking, C_SuperTrack, ContentTrackingUtil, Enum.ContentTrackingType = unpack(saved, 1, 4)
+        Enum.ContentTrackingTargetType, Enum.ContentTrackingResult, Enum.ContentTrackingStopType =
+            unpack(savedEnums, 1, 3)
+    end
+    return game
+end
+
+test("what is tracked from the collections: in the tracker, where it comes from and the way there", function()
+    local ns = createAddon()
+    local game = installCollectionsGame()
+    local savedModified = IsModifiedClick
+    IsModifiedClick = function()
+        return false
+    end
+    createModule(ns, "TrackerSections")
+    ns.Tracker.create()
+    ns.Tracker.refresh()
+    local function readLines()
+        local texts = {}
+        for _, line in ipairs(ns.Tracker.getDrawnLines()) do
+            texts[#texts + 1] = line.left .. "|" .. line.right
+        end
+        return table.concat(texts, ";")
+    end
+    expectEqual(
+        readLines(),
+        "Collections|;Deadman's Hand|;Drops from Mr. Smite|;Swift Raptor|;Retrieving information|",
+        "each with where it comes from (a heading of words alone has no count)"
+    )
+    -- Made the waypoint from its menu: the way's next step under it
+    local buttons = {}
+    local root = {
+        CreateTitle = function() end,
+        CreateButton = function(_, text, callback)
+            buttons[text] = callback
+            return {}
+        end,
+    }
+    local savedMenu = MenuUtil
+    MenuUtil = {
+        CreateContextMenu = function(owner, generator)
+            generator(owner, root)
+        end,
+    }
+    local drawn = ns.Tracker.getDrawnLines()
+    drawn[2].row:GetScript("OnClick")(drawn[2].row, "RightButton")
+    MenuUtil = savedMenu
+    buttons["Set a waypoint"]()
+    local module
+    for _, each in ipairs(ns.getModules()) do
+        module = each.name == "TrackedCollectables" and each or module
+    end
+    module.events.SUPER_TRACKING_CHANGED()
+    ns.Tracker.refresh()
+    expectEqual(readLines():find("Drops from Mr. Smite|;Enter the Deadmines|", 1, true) ~= nil, true, readLines())
+    -- A click opens the map to it; collected, it stops being tracked
+    drawn = ns.Tracker.getDrawnLines()
+    drawn[3].row:GetScript("OnClick")(drawn[3].row, "LeftButton")
+    expectEqual(table.concat(game.opened, ","), "4001", "the map opened to it")
+    module.events.TRANSMOG_COLLECTION_SOURCE_ADDED(4001)
+    expectEqual(table.concat(game.stopped, ","), "4001,1", "collected: no longer tracked")
+    module.events.CONTENT_TRACKING_UPDATE(0, 4001, false)
+    ns.Tracker.refresh()
+    expectEqual(readLines(), "Collections|;Swift Raptor|;Retrieving information|", "gone from the tracker")
+    IsModifiedClick = savedModified
+    game.restore()
+end)
+
 test(
     "EllesmereUI's own nameplates: OneMoreQuest's parts stand on them, a unit it has no plate for stays the game's",
     function()

@@ -2,6 +2,14 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.18.0
+
+**New**
+
+- A recipe you track in a profession window (Track Recipe) shows in the tracker under your quests, under a Professions heading as on the game's own tracker: its name, then each reagent with how many you have of how many it takes, ticking up as you loot them and greyed once you have enough. Click a reagent to open the recipe, shift-click to link it in chat, right-click for Open recipe and Untrack.
+- What you track from the collections (an appearance or a mount) shows in the tracker too, under a Collections heading: where it comes from, and the way there once you make it your waypoint. Click it to open the map where it is, shift-click to stop tracking it, ctrl-click to try an appearance on, right-click for Set a waypoint, Open in the collections and Untrack. An appearance you collect stops being tracked by itself, as with the game's tracker.
+- Click the Professions or Collections heading to fold it away, as the Quests heading folds the tracker.
+
 ## 0.17.1
 
 **Fixed**

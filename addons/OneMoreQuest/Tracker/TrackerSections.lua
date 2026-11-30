@@ -189,6 +189,7 @@ Integrations.defineKind("tracker", {
 ---@field provider table The addon's provider, which a click goes back to
 ---@field key string Its fold's key in the settings: the integration's id and the section's
 ---@field section TrackerSection
+---@field group string? The heading it comes under, in English (one of OneMoreQuest's own parts: "Professions")
 
 ---Asks every addon in play for its things again.
 local function collect()
@@ -199,8 +200,11 @@ local function collect()
         local sections = Integrations.call(provider, "getSections")
         local integration = Integrations.getIntegrationOf(provider)
         local prefix = (integration and integration.id or "?") .. ":"
+        -- (a group only OneMoreQuest's own sources name: another addon's provider is a copy without one)
+        local group = type(provider.group) == "string" and provider.group or nil
         for _, section in ipairs(type(sections) == "table" and sections or {}) do
-            shownSections[#shownSections + 1] = { provider = provider, key = prefix .. section.id, section = section }
+            shownSections[#shownSections + 1] =
+                { provider = provider, key = prefix .. section.id, section = section, group = group }
         end
     end
 end
@@ -225,6 +229,17 @@ function TrackerSections.toggleCollapsed(shown)
     collapsed[shown.key] = not collapsed[shown.key] or nil
 end
 
+---@return boolean isCollapsed The player folded a group (Professions) with its heading
+function TrackerSections.isGroupCollapsed(group)
+    return ns.settings.collapsedTrackerSections["group:" .. group] == true
+end
+
+---Folds or unfolds a group, as a click on its heading does (kept with the settings).
+function TrackerSections.toggleGroupCollapsed(group)
+    local collapsed = ns.settings.collapsedTrackerSections
+    collapsed["group:" .. group] = not collapsed["group:" .. group] or nil
+end
+
 ---Gives a click to the section's addon: on one of its lines that has an id, or a right click on its heading.
 ---@param line TrackerLine? nil for the heading
 function TrackerSections.click(shown, line, mouseButton)
@@ -232,6 +247,12 @@ function TrackerSections.click(shown, line, mouseButton)
         return
     end
     Integrations.call(shown.provider, "onClick", shown.section.id, line and line.id, mouseButton)
+end
+
+---@return table owner What a section's menu opens at: the row clicked (under the mouse), else the tracker
+function TrackerSections.getMenuOwner()
+    local focus = GetMouseFoci and GetMouseFoci()[1]
+    return focus or ns.Tracker.getFrame()
 end
 
 ---The tooltip of a line about an item: the item's own.
