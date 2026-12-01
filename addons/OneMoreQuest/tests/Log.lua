@@ -823,7 +823,7 @@ test("opening the quest log opens the focused quest's group to bring it into vie
 end)
 
 test(
-    "a dungeon's quest given elsewhere: on the Dungeons tab under the dungeon, picking it turns the map to its giver",
+    "a dungeon's quest given elsewhere: on the dungeon's page in its run, picking it turns the map to its giver",
     function()
         local ns = createAddon()
         addDungeon()
@@ -834,7 +834,7 @@ test(
         ns.Log.toggle()
         ns.Log.showZone(209) -- Shadowfang Keep, as its gate on the map opens it
         expectEqual(ns.Log.getShownDungeonId(), 209, "the Dungeons tab opens on the keep")
-        local canvas = ns.Log.getListCanvas()
+        local canvas = ns.LogState.detail -- (the dungeon's page: its quests are there, not under its line in the list)
         local leadInButton
         for index = 1, canvas.pools.buttons.usedCount or 0 do
             local button = canvas.pools.buttons[index]
@@ -842,7 +842,7 @@ test(
                 leadInButton = button
             end
         end
-        expectEqual(leadInButton ~= nil, true, "the lead-in has its row under the keep")
+        expectEqual(leadInButton ~= nil, true, "the lead-in has its row in the keep's run")
         leadInButton.handleClick(leadInButton.data)
         expectEqual(ns.MapDock.getShownZoneId(), TIRISFAL, "the map shows its giver, in Tirisfal")
         expectEqual(ns.Log.getShownDungeonId(), 209, "the tab stays on the keep")

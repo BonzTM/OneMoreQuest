@@ -418,11 +418,47 @@ local function markOpeningGroup(y, group, isCollapsed, hasTracked, opening)
     return isCollapsed
 end
 
+-- A dungeon's name on a quest's row, in the lilac its heading has; a lead-in's, quieter
+local DUNGEON_TEXT, LEAD_IN_TEXT = "|cffe8d4ff%s|r", "|cffb8a8cc%s|r"
+
+---@return table? dungeon The dungeon a quest of the log is for (its own, or one its chain leads into), when it is
+---listed outside it; nil for one listed under its dungeon, or of none
+---@return boolean isLeadIn It is a step before the dungeon's own quest
+local function getRowDungeon(entry)
+    local dungeonId, isLeadIn = ns.Location.getQuestDungeonId(entry.questId), false
+    if not dungeonId then
+        dungeonId, isLeadIn = ns.Availability.getQuestDungeon(entry.questId)
+    end
+    local dungeon = dungeonId and ns.Database.getDungeon(dungeonId)
+    if not dungeon or dungeon.areaId == entry.zoneId then
+        return nil, false
+    end
+    return dungeon, isLeadIn
+end
+
+---@return string text The row's second line: what is left to do, after the dungeon's swirl and name for a quest of a
+---dungeon listed outside it (its step is outside: Uldaman's Solution to Doom, in the dig's outer cave), or "Leads to
+---Uldaman" for a lead-in of its chain
+---@return string? titleMark The swirl after the title of such a quest
+local function composeRowSubText(entry)
+    local progressText = composeProgress(entry)
+    local dungeon, isLeadIn = getRowDungeon(entry)
+    if not dungeon then
+        return progressText, nil
+    end
+    local markup = ns.Widgets.getDungeonMarkup()
+    local dungeonText = isLeadIn and LEAD_IN_TEXT:format(ns.L("Leads to %s", dungeon.name))
+        or DUNGEON_TEXT:format(dungeon.name)
+    dungeonText = markup .. " " .. dungeonText
+    return progressText ~= "" and (dungeonText .. Style.DOT .. progressText) or dungeonText, markup
+end
+
 ---@return number y Below the quest's row
 local function addLogQuestRow(y, entry, isTracked, isChainShown)
-    local progressText = composeProgress(entry)
+    local progressText, titleMark = composeRowSubText(entry)
     return addListQuest(y, entry.questId, {
         title = entry.title,
+        titleMark = titleMark,
         level = entry.level,
         isReady = entry.isTurnIn,
         isTracked = isTracked,

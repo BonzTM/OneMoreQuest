@@ -1,7 +1,7 @@
 ## Interface: 16001
-## Title: OneMoreQuest|cFF00FF00 v0.19.0|r
+## Title: OneMoreQuest|cFF00FF00 v0.20.0|r
 ## Notes: Just one more quest: a quest log beside the map, a tracker grouped by zone, and map marks showing where to go. Built on QuestieDB.
-## Version: 0.19.0
+## Version: 0.20.0
 ## Category: Quests
 ## Category-deDE: Quests
 ## Category-esES: Misiones
@@ -52,6 +52,7 @@ Quests\GameOffers.lua
 Data\DataCheck.lua
 Quests\Availability.lua
 Quests\AvailabilityIndex.lua
+Quests\DungeonRuns.lua
 Loot\Prices.lua
 Loot\Loot.lua
 Loot\Drops.lua
@@ -97,11 +98,15 @@ Log\HintLadder.lua
 Log\AvailablePage.lua
 Log\QuestsTab.lua
 Log\AvailableTab.lua
+Log\DungeonPage.lua
 Log\DungeonsTab.lua
 Log\SettingsView.lua
 Log\SettingsIntegrations.lua
+Log\TabRow.lua
 Log\Window.lua
+Log\PicturePreload.lua
 Log\Diagram.lua
+Log\DungeonDiagram.lua
 Map\MapDock.lua
 Gamepad\Gamepad.lua
 Gamepad\GamepadButtons.lua

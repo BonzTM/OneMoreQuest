@@ -116,9 +116,16 @@ local function composeStartText(quest)
     return withSpot(quest.starterName or ns.L("Unknown giver"), quest)
 end
 
----What a quest's row says under its title on the Available tab: what holds it back, or what starts it and where.
+local OPTIONAL_INK = "|cff99c7ff" -- (as the dungeon's page says it)
+
+---What a quest's row says under its title on the Available tab: what holds it back, or what starts it and where; led
+---by "Optional" for one the journal marks not needed for what follows (as its dungeon's page says).
 ---@param isBare boolean? Without the steps done back to back (stepsText)
-local function composeAvailableSubText(quest, isBare)
+---@param isOptionalSaid boolean? "Optional" said already, in front
+local function composeAvailableSubText(quest, isBare, isOptionalSaid)
+    if not isBare and not isOptionalSaid and ns.Database.isQuestOptional(quest.questId) then
+        return OPTIONAL_INK .. ns.L("Optional") .. "|r" .. DOT .. composeAvailableSubText(quest, false, true)
+    end
     if quest.stepsText and not isBare then
         -- Steps done back to back, versions of one quest: said first, as what the row stands for
         return quest.stepsText .. DOT .. composeAvailableSubText(quest, true)
@@ -488,29 +495,12 @@ do
         return y + 28
     end
 
-    ---A group's heading: what opens its quests, where that stands, and how many it opens; a click folds the group.
+    ---A group's heading, as My quests draws a zone's: what opens its quests (with what it waits on after it: the
+    ---padlock, or the quest's mark), where that stands, and how many it opens; a click folds the group.
     ---@return number y Below the heading
     local function addGroupHeading(y, group)
-        local width, height = State.list.width, 24
-        State.list:addRect(2, y, width - 4, height, HEADER_BAR_LOW)
-        State.list:addRect(2, y, width - 4, height / 2, HEADER_BAR_HIGH, 1)
-        State.list:addIcon(8, y + 6, 12, MEDIA .. (group.isFolded and "ChevronRight" or "ChevronDown"), COLORS.tan, 2)
-        local icon = group.kind == "log" and ACTIVE_ICON or group.kind == "take" and GIVER_ICON or Style.LOCK_ICON
-        State.list:addIcon(23, y + 4, 16, icon, nil, 2)
-        local _, noteWidth = State.list:addText(
-            group.note,
-            width - 10 - 170,
-            y + 6,
-            { font = "GameFontHighlightSmall", color = COLORS.tan, width = 170, justify = "RIGHT", isSingleLine = true }
-        )
-        State.list:addText(group.title, 43, y + 5, {
-            font = "GameFontNormal",
-            color = COLORS.parchment,
-            isSingleLine = true,
-            width = width - 10 - math.min(noteWidth or 170, 170) - 8 - 43,
-        })
-        State.list:addButton(2, y, width - 4, height, toggleGroup, group)
-        return y + height + 2
+        group.icon = group.kind == "log" and ACTIVE_ICON or group.kind == "take" and GIVER_ICON or Style.LOCK_ICON
+        return List.addGroupBand(y, group, toggleGroup)
     end
 
     ---What a quest under a heading still says for itself: how much further down the chain it is, a level it needs

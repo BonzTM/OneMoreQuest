@@ -66,7 +66,7 @@
     {
       "id": "dungeons",
       "title": "Dungeons, with their quests",
-      "text": "Every dungeon with quests for you, by level: its way in, what to pick up before you go, what's found inside and which lead-ins open the rest. Forever's own dungeons are learned as you run them.",
+      "text": "Every dungeon with quests for you, by level, each in a ring that fills as you go. Its page plans the runs: what to bring, each quest's route in and out (taken, done and handed in, inside or out), storylines step by step, your party, and what's left to win. Forever's own dungeons are learned as you run them.",
       "chapter": "find-more",
       "layout": "split",
       "alt": "The Dungeons tab: dungeons by level, Wailing Caverns open with its experience, the quests to pick up before going and the way in."

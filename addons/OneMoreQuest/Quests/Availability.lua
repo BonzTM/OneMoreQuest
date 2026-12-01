@@ -660,6 +660,7 @@ local function composeQuestBlockerFor(questId, isAfter, blockedQuestId)
     return {
         kind = "quest",
         questId = questId,
+        isAfter = isAfter == true, -- (it has to be handed in first; else only taken: both may be done on one trip)
         name = shownName,
         text = ns.L(key, shownName),
         phrase = phrase(key, { questId = questId }),
@@ -1589,6 +1590,20 @@ function Availability.getEntranceDungeons(zoneId)
         return first.name < second.name
     end)
     return dungeons
+end
+
+---The dungeon a quest is for: one of its own, or one whose chain leads into it (a lead-in, such as the Badlands
+---Reagent Run before Uldaman's Reagent Run), or comes after it.
+---@return number? dungeonId
+---@return boolean isLeadIn The quest is a step before the dungeon's own quest of its chain, done outside
+function Availability.getQuestDungeon(questId)
+    local dungeonId = index and index.dungeonByQuestId and index.dungeonByQuestId[questId]
+    if not dungeonId then
+        return nil, false
+    end
+    local steps = index.dungeonSteps and index.dungeonSteps[dungeonId]
+    local stepQuestId = steps and steps[questId]
+    return dungeonId, stepQuestId ~= nil and stepQuestId ~= questId
 end
 
 ---@return number[] dungeonIds Every dungeon (raids and battlegrounds among them) with a quest done inside it

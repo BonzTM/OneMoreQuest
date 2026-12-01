@@ -193,12 +193,15 @@ do
         for _, item in ipairs(rewards.items) do
             addStripIcon(item.texture, item, item.count)
         end
-        if #rewards.choices > 0 then
-            strip.x = strip.x + 4
-            -- (one of these as well as what comes before: never "or", which read as the experience or an item)
-            addStripText(ns.L("Choose one"), true)
-            for _, item in ipairs(rewards.choices) do
-                addStripIcon(item.texture, item, item.count)
+        -- (one of these as well as what comes before: never "or", which read as the experience or an item). A page
+        -- about several quests has a choice for each quest that offers one.
+        for _, choices in ipairs(rewards.choiceGroups or { rewards.choices }) do
+            if #choices > 0 then
+                strip.x = strip.x + 4
+                addStripText(ns.L("Choose one"), true)
+                for _, item in ipairs(choices) do
+                    addStripIcon(item.texture, item, item.count)
+                end
             end
         end
         return strip.y + REWARD_ICON_SIZE + State.rewardsBlock.bottomHeight
@@ -215,7 +218,8 @@ do
     ---quest gives, the block stays small; a strip too long for one row runs on into the next. The game sends
     ---the details of a quest that is not in the log only when asked, so the first look may say it is still asking.
     ---@param questId number|table|nil The quest whose rewards to show; or rewards already added up (experience, money,
-    ---items, choices, isLoading), for a page about several quests; nil hides the block
+    ---items, choices, isLoading; choiceGroups, a list of choices for each quest that offers one), for a page about
+    ---several quests; nil hides the block
     ---@return number extraHeight What the page adds to its scrolling for the rest of the block to rise into view
     function setPageRewards(questId)
         local block = State.rewardsBlock
@@ -395,7 +399,8 @@ do
     ---One item of the prize: the icon in its frame, the item's quality on its rim; the name beside it on the
     ---parchment, in ink (or its quality's colour, darkened to read on the page), wrapping in the item's column.
     local function addPrizeItem(x, y, item, columnWidth)
-        State.detail:addRect(x, y, PRIZE_ICON, PRIZE_ICON, getPrizeRimColor(item.quality), 1)
+        local quality = getRewardQuality(item)
+        State.detail:addRect(x, y, PRIZE_ICON, PRIZE_ICON, getPrizeRimColor(quality), 1)
         State.detail:addRect(x + 1, y + 1, PRIZE_ICON - 2, PRIZE_ICON - 2, ICON_GROUND, 2)
         State.detail:addIcon(
             x + 2,
@@ -418,7 +423,7 @@ do
         -- (centred on the icon: placed, measured, then moved down by half what is left)
         local nameHeight, _, nameText = State.detail:addText(item.name, x + PRIZE_ICON + 5, y, {
             font = "QuestFont",
-            color = getPrizeNameColor(item.quality),
+            color = getPrizeNameColor(quality),
             width = columnWidth - PRIZE_ICON - 8,
         })
         local nameTop = y + math.max(0, math.floor((PRIZE_ICON - (nameHeight or 14)) / 2))
@@ -431,17 +436,11 @@ do
     ---The last step's reward, large, as the reason to go on: "At the end, <quest>:" and its items, two to a row.
     ---@param last table? The last step's rewards
     ---@return number y Below them, unchanged when the last step gives no item
-    local function addPrizeItems(y, questIds, last)
-        local items = last and (#last.choices > 0 and last.choices or last.items) or {}
-        if #items == 0 then
-            return y
-        end
+    ---Items under a label, two to a row (one alone has the whole width, so its name fits on its plate).
+    ---@return number y Below them
+    local function addItemRows(y, label, items)
         local left, width = getPrizeColumn()
-        local lastQuestId = questIds[#questIds]
-        local name = ns.QuestText.getQuestName(lastQuestId) or ("Quest " .. lastQuestId)
-        local label = #last.choices > 1 and ns.L("At the end, %s: choose one", name) or ns.L("At the end, %s:", name)
         y = y + State.detail:addText(label, left, y, { font = "QuestFont", color = COLORS.ink, width = width }) + 6
-        -- Two to a row; one alone has the whole width, so its name fits on its plate
         local columnCount = #items == 1 and 1 or 2
         local columnWidth = math.floor((width - (columnCount - 1) * PRIZE_GAP) / columnCount)
         for position, item in ipairs(items) do
@@ -452,6 +451,17 @@ do
             end
         end
         return y
+    end
+
+    local function addPrizeItems(y, questIds, last)
+        local items = last and (#last.choices > 0 and last.choices or last.items) or {}
+        if #items == 0 then
+            return y
+        end
+        local lastQuestId = questIds[#questIds]
+        local name = ns.QuestText.getQuestName(lastQuestId) or ("Quest " .. lastQuestId)
+        local label = #last.choices > 1 and ns.L("At the end, %s: choose one", name) or ns.L("At the end, %s:", name)
+        return addItemRows(y, label, items)
     end
 
     ---What is left, as pieces that flow and wrap whole: the game's experience icon and the amount, the coins,
@@ -473,7 +483,7 @@ do
                 text = string.format("%s +%d", ns.Availability.getFactionName(factionId), rest.reputation[factionId]),
             }
         end
-        if rest.itemsOnTheWay > 0 then
+        if (rest.itemsOnTheWay or 0) > 0 then
             pieces[#pieces + 1] =
                 { text = ns.Lp(rest.itemsOnTheWay, "%d more item on the way", "%d more items on the way") }
         end
@@ -485,15 +495,11 @@ do
 
     ---"Left in the chain:" and the pieces after it, wrapping whole onto the next line where one does not fit.
     ---@return number y Below the last line
-    local function addRestLine(y, pieces)
+    local function addRestLine(y, pieces, lead)
         local left, width = getPrizeColumn()
         local right = left + width
-        local _, leadWidth = State.detail:addText(
-            ns.L("Left in the chain:"),
-            left,
-            y + 2,
-            { font = "QuestFont", color = COLORS.softInk, isSingleLine = true }
-        )
+        local _, leadWidth =
+            State.detail:addText(lead, left, y + 2, { font = "QuestFont", color = COLORS.softInk, isSingleLine = true })
         local x = left + (leadWidth or 110) + 8
         for _, piece in ipairs(pieces) do
             local iconWidth = piece.icon and 20 or 0
@@ -529,7 +535,7 @@ do
         local rest = composeChainRest(questIds, index)
         local boxTop = y
         y = addPrizeItems(y + BOX_PADDING, questIds, rest.last)
-        y = addRestLine(y, composeRestPieces(rest)) + BOX_PADDING - 4
+        y = addRestLine(y, composeRestPieces(rest), ns.L("Left in the chain:")) + BOX_PADDING - 4
         addParchmentBox(PADDING, boxTop, State.detail.width - 2 * PADDING, y - boxTop)
         return y + 10
     end

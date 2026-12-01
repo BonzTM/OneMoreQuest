@@ -332,39 +332,47 @@ local function showItemTooltip(button, item)
     GameTooltip:Show()
 end
 
----The quest's usable item: its picture, name and how many are left. It is used from the button beside the
----tracker or from the bags; a button here could not follow the page as it scrolls during combat.
+-- The quest's item as the game shows a quest's reward items: in its slot, a bronze rim round the dark ground, the
+-- count on the icon
+local ITEM_SLOT = { size = 39, rim = { 0.55, 0.42, 0.18 }, ground = { 0, 0, 0 }, trim = { 0.07, 0.93, 0.07, 0.93 } }
+
+---The quest's usable item, as a reward item is shown on the page: a heading, the item in its slot with how many are
+---left on it, its name beside it in ink, and how to use it under: from the button beside the tracker, or the bags (a
+---button here could not follow the page as it scrolls during combat).
 ---@return number y Below the block, unchanged when the quest has no item
 local function addQuestItem(y, entry)
     local item = entry.item
     if not item then
         return y
     end
-    local width = State.detail.width - 2 * PADDING
-    State.detail:addRect(PADDING, y, width, 54, COLORS.softInk)
-    State.detail:addRect(PADDING + 1, y + 1, width - 2, 52, PAPER_FILL, 1)
-    State.detail:addIcon(PADDING + 9, y + 11, 32, item.texture or ITEM_ICON)
-    State.detail:addText(
-        ns.L("QUEST ITEM"),
-        PADDING + 50,
-        y + 7,
-        { font = "GameFontNormalSmall", color = COLORS.softInk, isSingleLine = true }
-    )
-    State.detail:addText(
+    y = addHeading(y, ns.L("Quest item"))
+    local width, size = State.detail.width - 2 * PADDING, ITEM_SLOT.size
+    State.detail:addRect(PADDING, y, size, size, ITEM_SLOT.rim, 1)
+    State.detail:addRect(PADDING + 1, y + 1, size - 2, size - 2, ITEM_SLOT.ground, 2)
+    State.detail:addIcon(PADDING + 2, y + 2, size - 4, item.texture or ITEM_ICON, nil, 5, ITEM_SLOT.trim)
+    if item.count then
+        State.detail:addText(tostring(item.count), PADDING, y + size - 13, {
+            font = "NumberFontNormal",
+            color = COLORS.white,
+            width = size - 3,
+            justify = "RIGHT",
+            isSingleLine = true,
+        })
+    end
+    local textLeft = PADDING + size + 8
+    local nameHeight = State.detail:addText(
         item.name or ns.L("Quest item"),
-        PADDING + 50,
-        y + 21,
-        { font = "QuestFont", color = COLORS.ink, width = width - 58, isSingleLine = true }
+        textLeft,
+        y + 3,
+        { font = "QuestFont", color = COLORS.ink, width = width - size - 8, isSingleLine = true }
     )
-    local note = (item.count and (ns.Lp(item.count, "%d left", "%d left") .. DOT) or "") .. ns.L("use from the tracker")
-    State.detail:addText(
-        note,
-        PADDING + 50,
-        y + 37,
-        { font = "GameFontHighlightSmall", color = COLORS.softInk, width = width - 58, isSingleLine = true }
-    )
-    State.detail:addButton(PADDING, y, width, 54, nil, item, showItemTooltip)
-    return y + 54 + 16
+    State.detail:addText(ns.L("Use it from the button by the tracker, or your bags"), textLeft, y + 5 + nameHeight, {
+        font = "GameFontHighlightSmall",
+        color = COLORS.softInk,
+        width = width - size - 8,
+    })
+    State.detail:addButton(PADDING, y, width, size, nil, item, showItemTooltip)
+    return y + size + 16
 end
 
 ---@return string factsText The line under a log quest's title: its levels, its zone, its group

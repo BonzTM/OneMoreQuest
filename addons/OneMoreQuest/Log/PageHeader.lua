@@ -205,6 +205,8 @@ do
         if not header then
             return
         end
+        -- A dungeon's quest on the violet of dungeons; any other page on the plain parchment
+        QuestPage.setParchmentTint(questId ~= nil and ns.Location.getQuestDungeonId(questId) ~= nil)
         header.backButton:Hide() -- shown by Log.setPageHeaderBack, after the header is set
         if header.questId ~= questId then
             ns.WowheadLink.hide() -- (the panel opened under this quest's "Wowhead": another page now)
@@ -480,4 +482,51 @@ end
 
 -- Shared with the other parts of the window
 QuestPage.createPageHeader = createPageHeader
+-- A dungeon's quest, and a dungeon's own page, lie on parchment that turns violet towards its foot, as the game's own
+-- quest pages shade into a colour of their place: plain at the top, the violet of dungeons at the bottom
+local DUNGEON_SHADE = { color = { 0.5, 0.3, 0.8 }, topAlpha = 0, bottomAlpha = 0.2 }
+
+---@return table? shade The violet over the page's parchment, made the first time a dungeon's page is drawn: over the
+---parchment's art, under the settings' dark ground
+local function getParchmentShade(frame, art)
+    local shade = rawget(frame, "parchmentShade")
+    if type(shade) == "table" then
+        return shade
+    end
+    if not (art.GetParent and CreateColor) then
+        return nil
+    end
+    shade = frame:CreateTexture(nil, "ARTWORK", nil, -8) -- (over the parchment: the same layer may draw it under)
+    shade:SetAllPoints(art)
+    shade:SetTexture("Interface\\Buttons\\WHITE8X8")
+    local color = DUNGEON_SHADE.color
+    -- An even violet first, where a client draws no gradient; then the gradient over it, from the foot up
+    shade:SetVertexColor(color[1], color[2], color[3], DUNGEON_SHADE.bottomAlpha / 2)
+    if shade.SetGradient then
+        pcall(
+            shade.SetGradient,
+            shade,
+            "VERTICAL",
+            CreateColor(color[1], color[2], color[3], DUNGEON_SHADE.bottomAlpha),
+            CreateColor(color[1], color[2], color[3], DUNGEON_SHADE.topAlpha)
+        )
+    end
+    frame.parchmentShade = shade
+    return shade
+end
+
+---Shades the page's parchment violet towards its foot for a dungeon's quest or page; plain for any other.
+function QuestPage.setParchmentTint(isDungeon)
+    local frame = State.frame
+    local art = frame and rawget(frame, "parchmentArt")
+    if type(art) ~= "table" or rawget(frame, "isParchmentTinted") == isDungeon then
+        return -- (no parchment of the window's own here: the quest diagram's page; or already so)
+    end
+    frame.isParchmentTinted = isDungeon
+    local shade = (isDungeon or rawget(frame, "parchmentShade")) and getParchmentShade(frame, art)
+    if shade then
+        shade:SetShown(isDungeon and art:IsShown())
+    end
+end
+
 QuestPage.setPageHeader = setPageHeader

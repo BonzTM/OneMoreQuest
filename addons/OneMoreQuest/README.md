@@ -31,8 +31,9 @@ Made for **WoW: Forever**.
   the quests here, ready or in focus, and a waypoint on the quest in focus (TomTom's arrow when you have it).
 - **Quests to pick up.** The Available tab lists everything you can pick up in a zone and what to do next: pick
   up now, opens from your log, opens after a pick-up, needs a level. Hide the quests you don't want to see.
-- **Dungeons.** Every dungeon with quests for you, by level: its way in, what to pick up before you go, what's
-  found inside, which lead-ins open the rest. Forever's own dungeons are learned as you run them.
+- **Dungeons.** Every dungeon with quests for you, by level: its way in, and a plan of its runs, each with a
+  checklist before you go, what to do inside and where to hand in after; your party on the quests, and the rewards
+  left. Forever's own dungeons are learned as you run them.
 - **Your chronicle.** A record of your character's questing, written as you play: totals and records, each day's
   gold, experience, kills and loot, a journal of every quest handed in, and how much of each zone you've done.
 - **Spoilers your way.** Four presets, from Guide (everything) to Purist (your log and the tracker's counts),

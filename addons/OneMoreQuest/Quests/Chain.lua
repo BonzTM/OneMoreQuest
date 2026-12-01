@@ -74,9 +74,33 @@ local function getEarlierQuestId(questId)
     return (following == questId or following == UNKNOWN) and earlierQuestId or nil
 end
 
+---@return number[] questIds A storyline as the journal lists it (the word on its dungeons' quests: Blackmaw
+---Reclamation's ten steps through the Timbermaw, which QuestieDB does not join): its steps that are this character's
+---(not the other faction's or another class's), then on past its last as QuestieDB goes
+local function readListedChain(listed)
+    local questIds, isListed = {}, {}
+    for _, stepId in ipairs(listed) do
+        if #questIds < MAX_STEPS and not isListed[stepId] and ns.Availability.isForRaceAndClass(stepId) then
+            isListed[stepId] = true
+            questIds[#questIds + 1] = stepId
+        end
+    end
+    local laterQuestId = questIds[#questIds] and getLaterQuestId(questIds[#questIds])
+    while laterQuestId and not isListed[laterQuestId] and #questIds < MAX_STEPS do
+        isListed[laterQuestId] = true
+        questIds[#questIds + 1] = laterQuestId
+        laterQuestId = getLaterQuestId(laterQuestId)
+    end
+    return questIds
+end
+
 ---@return number[] questIds Every quest of the chain in order, each of them, back-to-back steps too: the same list
----whichever of its quests is asked for
+---whichever of its quests is asked for: the journal's where it lists one
 local function getLinkedQuestIds(questId)
+    local listed = ns.Database.getQuestChainOf(questId)
+    if listed then
+        return readListedChain(listed)
+    end
     -- Back to where the chain starts, then forward from there
     local firstQuestId, seen, count = questId, { [questId] = true }, 0
     local earlierQuestId = getEarlierQuestId(questId)
@@ -211,6 +235,79 @@ local function getChainSet(questId)
         isLinked[linkedQuestId] = true
     end
     return isLinked
+end
+
+local MAX_STEPS_BEFORE = 60 -- (a guard: the longest storylines are about thirty quests)
+
+---@return number[] questIds The quests the character has to do before this one: where one of several is enough, the
+---one done (or the first of the character's own); the lowest level first
+local function getStepsNeeded(questId)
+    local previousQuestIds, isAnyEnough = Chain.getPreviousQuestIds(questId)
+    local own = {}
+    for _, previousQuestId in ipairs(previousQuestIds) do
+        if ns.Availability.isForRaceAndClass(previousQuestId) then
+            if isAnyEnough and ns.QuestState.isTurnedIn(previousQuestId) then
+                return { previousQuestId }
+            end
+            own[#own + 1] = previousQuestId
+        end
+    end
+    if isAnyEnough and #own > 1 then
+        own = { own[1] }
+    end
+    local function getLevel(listedQuestId)
+        return ns.Database.getQuestField(listedQuestId, "questLevel") or 0
+    end
+    table.sort(own, function(first, second)
+        if getLevel(first) ~= getLevel(second) then
+            return getLevel(first) < getLevel(second)
+        end
+        return first < second
+    end)
+    return own
+end
+
+---The steps before a quest in the storyline the journal lists (readListedChain), each needed by the next.
+---@return number[] questIds
+---@return table<number, number> neededBy
+local function readListedStepsBefore(questId, listed)
+    local questIds, neededBy = {}, {}
+    for _, stepId in ipairs(readListedChain(listed)) do
+        if stepId == questId then
+            break
+        end
+        questIds[#questIds + 1] = stepId
+    end
+    for index, stepId in ipairs(questIds) do
+        neededBy[stepId] = questIds[index + 1] or questId
+    end
+    return questIds, neededBy
+end
+
+---Every quest that comes before this one, as DungeonJournal numbers a storyline: the journal's own list where it has
+---one (readListedStepsBefore), else back through each quest it needs
+---first, where the chain forks or needs several at once too (Bring Me His Head needs Carving a Path and Break Their
+---Chains), each quest after all the ones it needs.
+---@return number[] questIds Earliest first; this quest itself not among them
+---@return table<number, number> neededBy [quest] = the quest (of the list, or this one) it was reached from: two
+---quests needed by the same one are done side by side
+function Chain.getStepsBefore(questId)
+    local listed = ns.Database.getQuestChainOf(questId)
+    if listed then
+        return readListedStepsBefore(questId, listed)
+    end
+    local questIds, neededBy, seen = {}, {}, { [questId] = true }
+    local function visit(currentQuestId)
+        for _, previousQuestId in ipairs(getStepsNeeded(currentQuestId)) do
+            if not seen[previousQuestId] and #questIds < MAX_STEPS_BEFORE then
+                seen[previousQuestId], neededBy[previousQuestId] = true, currentQuestId
+                visit(previousQuestId)
+                questIds[#questIds + 1] = previousQuestId
+            end
+        end
+    end
+    visit(questId)
+    return questIds, neededBy
 end
 
 ---@return number[] questIds The quests this one needs first, as the database lists them: any one of preQuestSingle,

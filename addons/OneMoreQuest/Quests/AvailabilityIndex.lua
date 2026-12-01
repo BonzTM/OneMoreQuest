@@ -234,22 +234,36 @@ local function noteFollowUps(newIndex, questId)
     end
 end
 
+---@return boolean isGuessed The dungeon's quests are worked out here: no source lists them (Database.getListedDungeonId)
+local function isGuessedDungeon(dungeonId)
+    local dungeon = ns.Database.getDungeon(dungeonId)
+    return not (dungeon and dungeon.hasListedQuests)
+end
+
 ---A quest for a dungeon also counts for the dungeon, wherever its giver stands: one filed under the dungeon, or one
----whose work is all inside it.
+---whose work is all inside it. A dungeon whose quests a source lists (the DungeonJournal addon) has those alone.
 local function fileUnderDungeons(newIndex, questId)
+    local listedDungeonId = ns.Database.getListedDungeonId(questId)
+    if listedDungeonId then
+        appendTo(newIndex.forDungeon, listedDungeonId, questId)
+        appendTo(newIndex.inDungeon, listedDungeonId, questId)
+        return
+    end
     -- Repeatable hand-ins (the Thorium Brotherhood's) and event quests (the Lunar Festival's elders, the Darkmoon
     -- Faire's fortunes) are not a dungeon's: they would swell its count with quests no run is for
     if not Availability.isForRun(questId) then
         return
     end
     local dungeonZoneId = ns.Location.getQuestDungeonId(questId) or ns.Location.getObjectivesDungeonId(questId)
-    if dungeonZoneId then
+    if dungeonZoneId and isGuessedDungeon(dungeonZoneId) then
         appendTo(newIndex.forDungeon, dungeonZoneId, questId)
     end
     -- Kept apart: the quests really done in a dungeon, the ones counted for it; one done in two counts for both
     -- (Location.getInsideDungeonIds)
     for _, insideDungeonId in ipairs(ns.Location.getInsideDungeonIds(questId)) do
-        appendTo(newIndex.inDungeon, insideDungeonId, questId)
+        if isGuessedDungeon(insideDungeonId) then
+            appendTo(newIndex.inDungeon, insideDungeonId, questId)
+        end
     end
 end
 

@@ -871,13 +871,28 @@ do
         return { way = PLACED_WAYS[detail.objective.type] or "where", lines = lines }
     end
 
+    -- The ways besides hunting that an item that drops can still be had by: what the Auction House asks for it (with
+    -- Auctionator; a quest's own item is never there), what waits in the bank
+    local WAYS_BESIDES_HUNTING = { auction = true, bank = true }
+
+    ---@return LedgerRow[] rows Where an item drops, then the Auction House and the bank when they have it
+    local function composeHuntRows(entry, objectiveIndex, detail, shading)
+        local rows = { composeHuntRow(entry, objectiveIndex, detail, shading) }
+        for _, way in ipairs(ns.Location.getWaysToGet(detail.itemId, detail.stillNeeded)) do
+            if WAYS_BESIDES_HUNTING[way.kind] then
+                rows[#rows + 1] = WAY_ROWS[way.kind](way, detail, entry.questId)
+            end
+        end
+        return rows
+    end
+
     ---@return LedgerRow[] rows The ledger under an objective still to do
     ---@return boolean isUnplaced Nothing of it is on the map: the quest's own words are on hover
     local function composeObjectiveRows(entry, objectiveIndex, detail, shading)
         if detail.ways and #detail.ways > 0 then
             return composeWayRows(detail, entry.questId), false
         elseif detail.zones then
-            return { composeHuntRow(entry, objectiveIndex, detail, shading) }, false
+            return composeHuntRows(entry, objectiveIndex, detail, shading), false
         elseif not detail.place then
             return composeUnplacedRows(detail), true
         end
@@ -912,7 +927,9 @@ do
             and objective.type == "item"
             and ns.KillCounter.getProgress(entry.questId, objectiveIndex, objective)
         if progress then
-            rows[#rows + 1] = { way = "kills", progress = progress }
+            -- Under the hunting it counts (before the Auction House and the bank), else last
+            local isHunted = rows[1] and (rows[1].way == "hunt" or rows[1].way == "loot")
+            table.insert(rows, isHunted and 2 or #rows + 1, { way = "kills", progress = progress })
         end
         y = addLedger(y, rows)
         if isUnplaced then

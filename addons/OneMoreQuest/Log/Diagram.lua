@@ -31,6 +31,8 @@ local NODE_FILL, NODE_EDGE = { 0.15, 0.11, 0.065 }, { 0.4, 0.31, 0.19 }
 local DONE_TEXT, LATER_TEXT = { 0.6, 0.6, 0.6 }, { 0.72, 0.68, 0.55 }
 local ACTIVE_ICON = "Interface\\GossipFrame\\ActiveQuestIcon"
 
+Diagram.NODE_WIDTH, Diagram.NODE_HEIGHT = NODE_WIDTH, NODE_HEIGHT -- (the dungeon diagram lays its boxes out by them)
+
 local window -- made the first time it opens
 local createSizeGrip -- (below)
 
@@ -502,8 +504,48 @@ local function setCaption(boxes, diagram)
     window.hint:SetText(hint)
 end
 
+---Draws a diagram another part lays out (a dungeon's runs: Log/DungeonDiagram.lua): its own pieces (bands, lines,
+---marks), then its boxes, each as the quest tree's, as large as the pane lets it be or as the player chose.
+---@param layout { width: number, height: number, boxes: table[], caption: string, hint: string?, drawPieces: function }
+local function drawLaidOut(layout)
+    local tree = window.tree
+    local canvas = tree.canvas
+    local width, height = layout.width + 2 * PADDING, layout.height + 2 * PADDING
+    local fit = math.min(1, tree.paneWidth / width, tree.paneHeight / height)
+    local scale = tree.zoom or (fit >= FIT_SCALE and fit or 1)
+    tree.scale = scale
+    canvas.content:SetScale(scale)
+    canvas:clear()
+    local left = PADDING + math.max(0, (tree.paneWidth / scale - width) / 2)
+    layout.drawPieces(canvas, left, PADDING)
+    window.boxes = layout.boxes
+    for _, box in ipairs(layout.boxes) do
+        box.state = getState(box.questId)
+        addBox(canvas, box, left + box.x, PADDING + box.y)
+    end
+    canvas.content:SetWidth(width)
+    canvas:finish(height * scale)
+    tree.maxSideScroll = math.max(0, width * scale - tree.paneWidth)
+    window.zoomText:SetText(string.format("%d%%", math.floor(scale * 100 + 0.5)))
+    if window.shouldCentre then
+        -- As it opens: the first run at the top
+        window.shouldCentre = false
+        setSideScroll(0)
+        canvas:setScroll(0)
+    else
+        setSideScroll(tree.sideScroll)
+    end
+    window.caption:SetText(layout.caption)
+    window.hint:SetText(layout.hint or "")
+end
+
 ---Draws the tree for the window's quest, as large as its pane lets it be (or as the player chose: Diagram.zoom).
+---With a dungeon open (Diagram.showDungeon), its runs instead.
 drawTree = function()
+    if window.dungeonId then
+        drawLaidOut(ns.LogDungeonDiagram.compose(window.dungeonId))
+        return
+    end
     local tree = window.tree
     local canvas = tree.canvas
     local boxes, slotCount, diagram = Diagram.compose(window.questId)
@@ -588,7 +630,8 @@ function Diagram.fill()
         return
     end
     layOut()
-    window.title:SetText(ns.L("Quest diagram"))
+    local dungeon = window.dungeonId and ns.Database.getDungeon(window.dungeonId)
+    window.title:SetText(dungeon and ns.L("Dungeon diagram: %s", dungeon.name) or ns.L("Quest diagram"))
     drawTree()
     withPage(drawPage)
     setBarButtons()
@@ -980,7 +1023,33 @@ function Diagram.show(questId, shouldStay)
         return
     end
     window.questId, window.selectedQuestId, window.shouldCentre = questId, questId, true
+    window.dungeonId = nil -- (a quest's tree, not a dungeon's runs)
     window.tree.zoom = nil -- (another tree: at the size that fits it)
+    window.page.canvas:scrollToTop()
+    window:Show()
+    Diagram.fill()
+end
+
+---Opens the diagram on a dungeon's runs (its page's Diagram button), the first quest's page beside them; opened
+---again for the dungeon it shows, it closes.
+function Diagram.showDungeon(dungeonId)
+    if not dungeonId or not CreateFrame or not UIParent then
+        return
+    end
+    if not window then
+        createWindow()
+    end
+    if window:IsShown() and window.dungeonId == dungeonId then
+        window:Hide()
+        return
+    end
+    local first = ns.LogDungeonDiagram.compose(dungeonId).boxes[1]
+    if not first then
+        return
+    end
+    window.dungeonId, window.questId, window.selectedQuestId = dungeonId, nil, first.questId
+    window.shouldCentre = true
+    window.tree.zoom = nil
     window.page.canvas:scrollToTop()
     window:Show()
     Diagram.fill()

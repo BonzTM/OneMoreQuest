@@ -2489,15 +2489,50 @@ local function isMemberFirst(first, second)
     return (first.number or 99) < (second.number or 99)
 end
 
----@return table mark A dungeon's one mark for its quests' marks (each noted in isMerged): at their middle, counting
----the log's quests and those to pick up there
+local ENTRANCE_SPREAD = 0.03 -- how far apart, as a share of the map, marks still stand at one entrance
+
+---@return number count How many of the marks stand at the same entrance as the one at this index
+local function countNearby(marks, indexes, centerIndex)
+    local center, count = marks[centerIndex], 0
+    for _, index in ipairs(indexes) do
+        local mark = marks[index]
+        if math.abs(mark.x - center.x) <= ENTRANCE_SPREAD and math.abs(mark.y - center.y) <= ENTRANCE_SPREAD then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+---Where a dungeon's mark stands: at the entrance most of its quests' marks share (the first on a tie), at their
+---middle. A dungeon with two ways in (Uldaman's front door and its back door) puts its quests at both; the mark goes
+---on one of them, never halfway between, out in the open.
+---@return number x, number y
+local function getDungeonMarkPosition(marks, indexes)
+    local bestIndex, bestCount = indexes[1], 0
+    for _, index in ipairs(indexes) do
+        local count = countNearby(marks, indexes, index)
+        if count > bestCount then
+            bestIndex, bestCount = index, count
+        end
+    end
+    local best, x, y = marks[bestIndex], 0, 0
+    for _, index in ipairs(indexes) do
+        local mark = marks[index]
+        if math.abs(mark.x - best.x) <= ENTRANCE_SPREAD and math.abs(mark.y - best.y) <= ENTRANCE_SPREAD then
+            x, y = x + mark.x, y + mark.y
+        end
+    end
+    return x / bestCount, y / bestCount
+end
+
+---@return table mark A dungeon's one mark for its quests' marks (each noted in isMerged): at the entrance they
+---share, counting the log's quests and those to pick up there
 local function makeDungeonMark(marks, group, dungeonId, isMerged)
-    local members, x, y, logQuests, logCount, giverCount, focused, isRaid = {}, 0, 0, {}, 0, 0, nil, false
+    local members, logQuests, logCount, giverCount, focused, isRaid = {}, {}, 0, 0, nil, false
     for _, index in ipairs(group.indexes) do
         local mark = marks[index]
         isMerged[index] = true
         members[#members + 1] = mark
-        x, y = x + mark.x, y + mark.y
         if mark.kind == "giver" then
             giverCount = giverCount + 1
         elseif not logQuests[mark.questId] and not mark.isPreview then
@@ -2511,11 +2546,12 @@ local function makeDungeonMark(marks, group, dungeonId, isMerged)
         isRaid = isRaid or (groupInfo ~= nil and groupInfo.isRaid == true) -- the game tags raid quests
     end
     table.sort(members, isMemberFirst)
+    local x, y = getDungeonMarkPosition(marks, group.indexes)
     return {
         kind = "dungeon",
         dungeonId = dungeonId,
-        x = x / #group.indexes,
-        y = y / #group.indexes,
+        x = x,
+        y = y,
         questId = focused and focused.questId or members[1].questId,
         isFocused = focused ~= nil,
         logCount = logCount,

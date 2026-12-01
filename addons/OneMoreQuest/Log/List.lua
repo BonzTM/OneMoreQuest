@@ -79,6 +79,7 @@ do -- a block of its own, so its helpers do not count against the file's limit o
         end
         return dungeonIcon, dungeonIconColor
     end
+    List.getDungeonIcon = getDungeonIcon
 
     ---@return number? zoneId The zone the world map shows now
     function List.getShownMapZoneId()
@@ -314,6 +315,76 @@ do -- a block of its own, so its helpers do not count against the file's limit o
             true -- (a controller shares from the heading's menu, Y)
     end
 
+    ---The quest page's dark title band across the list, that a group's heading lies on.
+    ---@return number middle Where its wood's middle is: what the band holds is centred on it (a dark lip lies below)
+    local function addBand(y)
+        State.list:addImage(0, y, State.list.width, ZONE_BAR_HEIGHT, ZONE_BAND, nil, nil, 0)
+        return y + math.floor(ZONE_BAR_HEIGHT * BAND_WOOD_MIDDLE + 0.5)
+    end
+
+    ---A band's count at its right, in words, in tan.
+    ---@return number left Where the words start
+    local function addBandCount(text, right, middle)
+        local _, countWidth = State.list:addText(
+            text,
+            right - 120,
+            middle - 6,
+            { font = "GameFontHighlightSmall", color = COLORS.tan, width = 120, justify = "RIGHT", isSingleLine = true }
+        )
+        return right - math.min(type(countWidth) == "number" and countWidth or 120, 120)
+    end
+
+    ---A band's name, after the game's + or - (as its campaign headings fold), with what the group is after it (an icon)
+    ---so names always start in one place.
+    ---@param band { title: string, nameColor: number[], isCollapsed: boolean, icon: any, iconColor: number[]?, texCoords: number[]? }
+    ---@return table name The name's text
+    local function addBandName(band, middle, rightEdge)
+        State.list:addImage(
+            9,
+            middle - FOLD_SIZE / 2,
+            FOLD_SIZE,
+            FOLD_SIZE,
+            band.isCollapsed and FOLD_SHUT or FOLD_OPEN,
+            nil,
+            nil,
+            5
+        )
+        local nameLeft = 9 + FOLD_SIZE + 4
+        local maxNameWidth = rightEdge - nameLeft - 6 - (band.icon and DUNGEON_ICON_SIZE + 6 or 0)
+        local nameTop = middle - 7
+        local _, nameWidth, name = State.list:addText(
+            band.title,
+            nameLeft,
+            nameTop,
+            { font = "GameFontNormalMed2", color = band.nameColor, isSingleLine = true, width = maxNameWidth }
+        )
+        if band.icon then
+            local afterLeft = nameLeft
+                + math.min(type(nameWidth) == "number" and nameWidth or maxNameWidth, maxNameWidth)
+                + 6
+            State.list:addIcon(afterLeft, nameTop - 1, DUNGEON_ICON_SIZE, band.icon, band.iconColor, 6, band.texCoords)
+        end
+        return name
+    end
+
+    ---A group's heading that is not a zone (on Available: the level that opens its quests, what else they need), drawn
+    ---as a zone's: the band, the + or -, its name in the zone's muted colour with what it waits on after it, and its
+    ---note at the right. A click folds it.
+    ---@param group { title: string, note: string, icon: any, isFolded: boolean }
+    ---@return number y Below the heading
+    function List.addGroupBand(y, group, handleClick)
+        local middle = addBand(y)
+        local rightEdge = addBandCount(group.note, State.list.width - 10, middle)
+        addBandName({
+            title = group.title,
+            nameColor = MUTED_ZONE_NAME,
+            isCollapsed = group.isFolded,
+            icon = group.icon,
+        }, middle, rightEdge)
+        State.list:addButton(0, y, State.list.width, ZONE_BAR_HEIGHT, handleClick, group)
+        return y + ZONE_BAR_HEIGHT + (group.isFolded and 0 or 4)
+    end
+
     ---A zone's heading, on the quest page's dark title band across the list: the game's + or - to fold it in
     ---front, then the zone's name: white when a tracked quest is inside, muted when none is. After the name a
     ---dungeon has the map's gate mark (and a lilac name, so it is told apart by more than colour), a category such
@@ -327,42 +398,26 @@ do -- a block of its own, so its helpers do not count against the file's limit o
         -- when a quest's next step is where the player is.
         local isHere = group.isCurrent and not group.isCategory
         local width = State.list.width
-        -- The band's wood fills its upper three quarters, a dark lip the rest: what it holds is centred on the wood
-        local middle = y + math.floor(ZONE_BAR_HEIGHT * BAND_WOOD_MIDDLE + 0.5)
+        local middle = addBand(y)
         local isDungeon = ns.Database.getDungeon(group.zoneId) ~= nil
         local nameColor = getZoneNameColor(isDungeon, hasTracked)
-        State.list:addImage(0, y, width, ZONE_BAR_HEIGHT, ZONE_BAND, nil, nil, 0)
         if isHere then
             addHereMarks(y)
         end
         local countRight = width - 10
         local shareable = Log.getShareableQuestIds(group.shownEntries)
         local shareWidth = addShareIcon(countRight, middle, shareable)
-        local _, countWidth = State.list:addText(
-            composeZoneCountText(group.shownEntries),
-            countRight - shareWidth - 120,
-            middle - 6,
-            { font = "GameFontHighlightSmall", color = COLORS.tan, width = 120, justify = "RIGHT", isSingleLine = true }
-        )
-        local rightEdge = countRight - shareWidth - math.min(countWidth, 120)
-
-        -- In front: the game's + or -, as its campaign headings fold
-        State.list:addImage(
-            9,
-            middle - FOLD_SIZE / 2,
-            FOLD_SIZE,
-            FOLD_SIZE,
-            isCollapsed and FOLD_SHUT or FOLD_OPEN,
-            nil,
-            nil,
-            5
-        )
-        local nameLeft = 9 + FOLD_SIZE + 4
-        -- After the name, so names always start in one place: what the heading is when it is not a plain zone, and
-        -- "you are here"
+        local rightEdge = addBandCount(composeZoneCountText(group.shownEntries), countRight - shareWidth, middle)
+        -- After the name: what the heading is when it is not a plain zone
         local icon, iconColor, texCoords = getHeadingIcon(group, isDungeon)
-        local maxNameWidth = rightEdge - nameLeft - 6 - (icon and DUNGEON_ICON_SIZE + 6 or 0)
-        local nameTop = middle - 7
+        local name = addBandName({
+            title = group.zoneName,
+            nameColor = nameColor,
+            isCollapsed = isCollapsed,
+            icon = icon,
+            iconColor = iconColor,
+            texCoords = texCoords,
+        }, middle, rightEdge)
         local bar = {
             zoneId = group.zoneId,
             zoneName = group.zoneName,
@@ -372,18 +427,6 @@ do -- a block of its own, so its helpers do not count against the file's limit o
             shareable = shareable,
             questIds = collectQuestIds(group.shownEntries),
         }
-        local _, nameWidth, name = State.list:addText(
-            group.zoneName,
-            nameLeft,
-            nameTop,
-            { font = "GameFontNormalMed2", color = nameColor, isSingleLine = true, width = maxNameWidth }
-        )
-        if icon then
-            local afterLeft = nameLeft
-                + math.min(type(nameWidth) == "number" and nameWidth or maxNameWidth, maxNameWidth)
-                + 6
-            State.list:addIcon(afterLeft, nameTop - 1, DUNGEON_ICON_SIZE, icon, iconColor, 6, texCoords)
-        end
         bar.name = name
         State.list:addButton(
             0,
@@ -400,64 +443,146 @@ do -- a block of its own, so its helpers do not count against the file's limit o
         return y + ZONE_BAR_HEIGHT + (isCollapsed and 0 or 4)
     end
 
-    ---A dungeon on the Dungeons tab, drawn as the log draws a dungeon's heading, not as a quest: the dark band with
-    ---the map's gate mark and the lilac name, its levels at the right in the colour of their difficulty, and under
-    ---the band where its way in is and what it holds for the player. The open one has the gold edge down its left; a
-    ---dungeon whose quests are all done is muted, and says so.
-    ---@param row { name: string, levelText: string?, levelColor: number[]?, subText: string, isSelected: boolean, isDone: boolean, handleClick: function, data: any }
-    ---@return number y Below the row
-    function List.addDungeonRow(y, row)
-        local width, barHeight = State.list.width, ZONE_BAR_HEIGHT
-        local middle = y + math.floor(barHeight * BAND_WOOD_MIDDLE + 0.5)
-        State.list:addImage(0, y, width, barHeight, ZONE_BAND, nil, nil, 0)
-        if row.isSelected then
-            addGoldEdge(y)
-        end
-        local icon, iconColor = getDungeonIcon()
-        State.list:addIcon(
+    -- A dungeon's ring: its quests done, in the log and to pick up, each part as much of the ring as its share (the
+    -- ones for later leave the dark track); a done dungeon's words, light grey
+    local DUNGEON_ROW = {
+        doneName = { 0.62, 0.6, 0.56 },
+        ringColors = {
+            done = { 0.25, 0.68, 0.16 },
+            inLog = COLORS.gold,
+            pickUp = { 0.94, 0.9, 0.8 },
+        },
+        ringOrder = { "done", "inLog", "pickUp" },
+        countOrder = { "done", "inLog", "pickUp", "later" },
+    }
+
+    ---A heading over the dungeons of a level band ("At your level"), small and quiet, as the mockup's list has it.
+    ---@return number y Below it
+    function List.addDungeonBandHeading(y, text)
+        local width = State.list.width
+        local _, textWidth = State.list:addText(
+            text,
             10,
-            middle - DUNGEON_ICON_SIZE / 2,
-            DUNGEON_ICON_SIZE,
-            icon,
-            row.isDone and MUTED_DUNGEON_NAME or iconColor,
-            6
+            y + 8,
+            { font = "GameFontNormal", color = COLORS.gold, isSingleLine = true, width = width - 20 }
         )
-        local rightEdge = width - 10
-        if row.levelText then
-            local _, levelWidth = State.list:addText(row.levelText, rightEdge - 90, middle - 6, {
+        -- A gold rule after the words, to the edge, as the game rules off a section
+        local ruleLeft = 10 + math.min(type(textWidth) == "number" and textWidth or 100, width - 40) + 8
+        State.list:addRect(ruleLeft, y + 15, width - 10 - ruleLeft, 1, SELECTED_EDGE, 0)
+        return y + 30
+    end
+
+    -- A dungeon's card: the quest log's gold frame, dark inside, its medallion at the left, its words beside it
+    local CARD = { height = 70, gap = 2, inset = 4, fillInset = 4, medallion = 52, pad = 10, textGap = 9 }
+    local CARD_COLORS = { fill = { 0.06, 0.05, 0.035 }, level = { 1, 1, 1 }, state = COLORS.tan }
+    local PICTURE_MIDDLE = 0.4 -- where across a dungeon's wide picture its medallion's square is cut, as a share
+
+    ---@return table[] parts The medallion's ring: each part a share of the dungeon's quests, in its colour
+    local function composeRingParts(counts)
+        local total = 0
+        for _, key in ipairs(DUNGEON_ROW.countOrder) do
+            total = total + (counts[key] or 0)
+        end
+        local parts = {}
+        for _, key in ipairs(DUNGEON_ROW.ringOrder) do
+            if total > 0 and (counts[key] or 0) > 0 then
+                parts[#parts + 1] = { share = counts[key] / total, color = DUNGEON_ROW.ringColors[key] }
+            end
+        end
+        return parts
+    end
+
+    ---@return number[] texCoord A square from a dungeon's wide picture, as tall as the picture and cut a little left of
+    ---its middle (where the journal's pictures put their scene); the picture files are square, so a square of them is
+    ---as wide in its coordinates as it is tall
+    local function cropToSquare(texCoord)
+        local left, right, top, bottom = 0, 1, 0, 1
+        if texCoord then
+            left, right, top, bottom = texCoord[1], texCoord[2], texCoord[3], texCoord[4]
+        end
+        local half = math.min(bottom - top, right - left) / 2
+        local middle = math.max(left + half, math.min(right - half, left + (right - left) * PICTURE_MIDDLE))
+        return { middle - half, middle + half, top, bottom }
+    end
+
+    ---@return table medallion The dungeon's picture (its mark without the journal) in the ring of its quests
+    local function composeMedallion(row)
+        local medallion = { parts = composeRingParts(row.counts or {}), isDone = row.isDone }
+        if row.art then
+            medallion.picture, medallion.texCoord = row.art.texture, cropToSquare(row.art.texCoord)
+        else
+            medallion.picture, medallion.tint = getDungeonIcon()
+        end
+        return medallion
+    end
+
+    ---The card's words: its name in gold (grey when all done) with how many of its quests are done at the right, its
+    ---levels and where its way in is, and what is left (in the log, to pick up, for later) in tan.
+    local function addDungeonWords(row, left, top, right)
+        local nameColor = row.isDone and DUNGEON_ROW.doneName or COLORS.gold
+        if row.countText then
+            local _, countWidth = State.list:addText(row.countText, right - 80, top + 2, {
                 font = "GameFontHighlightSmall",
-                color = row.isDone and MUTED_ZONE_NAME or row.levelColor or COLORS.tan,
-                width = 90,
+                color = row.isDone and DUNGEON_ROW.doneName or COLORS.white,
+                width = 80,
                 justify = "RIGHT",
                 isSingleLine = true,
             })
-            rightEdge = rightEdge - math.min(type(levelWidth) == "number" and levelWidth or 90, 90) - 8
+            right = right - math.min(type(countWidth) == "number" and countWidth or 80, 80) - 6
         end
-        -- Its name and the line under the band where its quests' text starts, its mark over their icons
-        local nameLeft = 10 + DUNGEON_ICON_SIZE + 6
-        local nameColor = row.isDone and MUTED_DUNGEON_NAME or (row.isSelected and COLORS.white or DUNGEON_NAME)
-        State.list:addText(
-            row.name,
-            nameLeft,
-            middle - 7,
-            { font = "GameFontNormalMed2", color = nameColor, isSingleLine = true, width = rightEdge - nameLeft }
-        )
-        local subTop = y + barHeight + 1
-        local subText = row.isDone
-                and ("|cff7ce07c" .. ns.L("All done") .. "|r" .. (row.subText ~= "" and (DOT .. row.subText) or ""))
-            or row.subText
-        State.list:addText(
-            subText,
-            nameLeft,
-            subTop,
-            { font = "GameFontHighlightSmall", color = COLORS.tan, isSingleLine = true, width = width - nameLeft - 10 }
-        )
-        local height = barHeight + 17
-        State.list:addButton(0, y, width, height, row.handleClick, row.data)
+        local y = top
+            + State.list:addText(row.name, left, top, {
+                font = "GameFontNormalLarge",
+                color = nameColor,
+                width = right - left,
+                isSingleLine = true,
+            })
+        for _, line in ipairs({ { row.levelText, CARD_COLORS.level }, { row.stateText, CARD_COLORS.state } }) do
+            if line[1] then
+                y = y
+                    + 2
+                    + State.list:addText(line[1], left, y + 2, {
+                        font = "GameFontHighlightSmall",
+                        color = row.isDone and DUNGEON_ROW.doneName or line[2],
+                        width = State.list.width - CARD.inset - CARD.pad - left,
+                        isSingleLine = true,
+                    })
+            end
+        end
+    end
+
+    ---A dungeon's card, in the quest log's gold frame like the quests on its page: its medallion (its picture in a
+    ---ring of its quests: done in green, in the log in gold, to pick up in white), its name and how many of its quests
+    ---are done, its levels and way in, what is left. The open one glows; one all done is grey, its ring all green with
+    ---the game's tick.
+    ---@param row { name: string, art: table?, levelText: string?, stateText: string?, countText: string?, counts: table?, isSelected: boolean, isDone: boolean, handleClick: function, data: any }
+    ---@return number y Below the card
+    function List.addDungeonRow(y, row)
+        local x, width, height = CARD.inset, State.list.width - 2 * CARD.inset, CARD.height
+        local fill = CARD.fillInset
+        State.list:addRect(x + fill, y + fill, width - 2 * fill, height - 2 * fill, CARD_COLORS.fill, 0)
+        if row.isSelected then
+            State.list:addImage(
+                x + fill,
+                y + fill,
+                width - 2 * fill,
+                height - 2 * fill,
+                List.SELECTED_GLOW,
+                nil,
+                nil,
+                0
+            )
+        end
+        State.list:addNineSliceFrame(x, y, width, height, Style.GOLD_FRAME.atlas, Style.GOLD_FRAME, 1)
+        local medallionTop = y + math.floor((height - CARD.medallion) / 2)
+        State.list:addMedallion(x + CARD.pad, medallionTop, CARD.medallion, composeMedallion(row))
+        local textLeft = x + CARD.pad + CARD.medallion + CARD.textGap
+        addDungeonWords(row, textLeft, y + 11, x + width - CARD.pad)
+        State.list:addButton(x, y, width, height, row.handleClick, row.data)
         if row.isSelected then
             State.selectedRowTop, State.selectedRowBottom = y, y + height
         end
-        return y + height + 4
+        return y + height + CARD.gap
     end
 end
 
@@ -753,7 +878,7 @@ local function addSecondLine(textY, left, line)
 end
 
 ---One quest in the list.
----@param line { handleClick: fun(questId: number)?, indent: number?, title: string, level: number, subText: string?, color: number[]?, isReady: boolean?, icon: string?, itemTexture: any, canShareWithParty: boolean?, chainText: string?, chainIcon: string?, partyCount: number?, warnings: string[]?, number: number?, progress: number?, isFocused: boolean?, canFocus: boolean? }
+---@param line { handleClick: fun(questId: number)?, indent: number?, title: string, titleMark: string?, level: number, subText: string?, color: number[]?, isReady: boolean?, icon: string?, itemTexture: any, canShareWithParty: boolean?, chainText: string?, chainIcon: string?, partyCount: number?, warnings: string[]?, number: number?, progress: number?, isFocused: boolean?, canFocus: boolean? }
 ---@return number y Below the row
 local function addListQuest(y, questId, line)
     local width = State.list.width
@@ -771,8 +896,9 @@ local function addListQuest(y, questId, line)
     end
     local left = addRowLead(y, questId, line)
     local right = addRowMarks(y, questId, line)
+    local title = ns.Widgets.formatQuestTitle(line.level, line.title, ns.QuestState.getGroupInfo(questId))
     State.list:addText(
-        ns.Widgets.formatQuestTitle(line.level, line.title, ns.QuestState.getGroupInfo(questId)),
+        line.titleMark and (title .. " " .. line.titleMark) or title, -- (a dungeon's quest: its swirl)
         left,
         y + 5,
         {

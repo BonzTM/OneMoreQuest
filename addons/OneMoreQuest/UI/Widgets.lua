@@ -538,9 +538,16 @@ function Remembered.SetJustifyV(self, justify)
     end
 end
 
+-- The room between a text's lines
+function Remembered.SetSpacing(self, spacing)
+    if self.omqSpacing ~= spacing then
+        self.omqSpacing = spacing
+        return self.omqRaw.SetSpacing(self, spacing)
+    end
+end
+
 -- Settings that change how a text is laid out, passed on as given
 for _, name in ipairs({
-    "SetSpacing",
     "SetMaxLines",
     "SetIndentedWordWrap",
     "SetNonSpaceWrap",
@@ -1070,6 +1077,19 @@ local RING_TRACK = { 0.23, 0.2, 0.13 }
 local RING_WIDTH = 3
 local RING_SEGMENTS = 24
 local READY_CHECK = "Interface\\RaidFrame\\ReadyCheck-"
+
+---Makes a ring's pieces (setRingParts lays them out), each clipped by one round mask: the straight pieces' corners
+---would stick out of the circle, and the mask trims them to a smooth edge.
+local function createRingSegments(frame)
+    frame.ringMask = frame:CreateMaskTexture()
+    frame.ringMask:SetTexture(CIRCLE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    frame.segments = {}
+    for index = 1, RING_SEGMENTS do
+        local segment = frame:CreateTexture(nil, "BORDER", nil, 2)
+        segment:AddMaskTexture(frame.ringMask)
+        frame.segments[index] = segment
+    end
+end
 -- The badge on a member's face: the game's own ready-check pictures, and its "!" for a quest to take
 local BADGES = {
     ready = { texture = READY_CHECK .. "Ready" },
@@ -1092,10 +1112,7 @@ function Widgets.createPortrait(parent)
     local frame = CreateFrame("Frame", nil, parent)
     frame.edge = createRound(frame, "BORDER", 0)
     frame.track = createRound(frame, "BORDER", 1)
-    frame.segments = {}
-    for index = 1, RING_SEGMENTS do
-        frame.segments[index] = frame:CreateTexture(nil, "BORDER", nil, 2)
-    end
+    createRingSegments(frame)
     frame.face = createRound(frame, "ARTWORK", 0)
     frame.badgeEdge = createRound(frame, "OVERLAY", 0)
     frame.badgeFill = createRound(frame, "OVERLAY", 1)
@@ -1119,22 +1136,41 @@ local function placeOnPortrait(frame, texture, textureSize, x, y)
     texture:SetSize(textureSize, textureSize)
 end
 
----The progress: short gold pieces laid round the face, as many as the share done.
-local function setPortraitRing(frame, faceSize, share)
-    local litCount = share and math.floor(share * RING_SEGMENTS + 0.5) or 0
-    local radius = faceSize / 2 + RING_WIDTH / 2
-    local length = 2 * math.pi * radius / RING_SEGMENTS + 1
-    for index, segment in ipairs(frame.segments) do
-        segment:SetShown(index <= litCount)
-        if index <= litCount then
-            local angle = (index - 0.5) / RING_SEGMENTS * 2 * math.pi
+---A ring in parts, clockwise from the top: short pieces laid round a circle of the radius, each part's share of them
+---in its colour, the rest left out (the dark track under them shows).
+---@param parts { share: number, color: number[] }[] Shares 0 to 1, together at most 1
+local function setRingParts(frame, radius, ringWidth, parts)
+    -- (each piece a little longer than its share of the circle, so they overlap with no gap; the mask rounds the outer
+    -- edge, and the picture or face inside covers the inner one)
+    local length = 2 * math.pi * radius / RING_SEGMENTS + 2
+    local outerSize = 2 * radius + ringWidth
+    frame.ringMask:ClearAllPoints()
+    frame.ringMask:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    frame.ringMask:SetSize(outerSize, outerSize)
+    local index, filled = 0, 0
+    for _, part in ipairs(parts) do
+        filled = filled + part.share
+        local lastIndex = math.min(math.floor(filled * RING_SEGMENTS + 0.5), RING_SEGMENTS)
+        local color = part.color
+        while index < lastIndex do
+            index = index + 1
+            local segment, angle = frame.segments[index], (index - 0.5) / RING_SEGMENTS * 2 * math.pi
+            segment:Show()
             segment:ClearAllPoints()
             segment:SetPoint("CENTER", frame, "CENTER", radius * math.sin(angle), radius * math.cos(angle))
-            segment:SetSize(length, RING_WIDTH)
-            segment:SetColorTexture(RING_GOLD[1], RING_GOLD[2], RING_GOLD[3], 1)
+            segment:SetSize(length, ringWidth + 1)
+            segment:SetColorTexture(color[1], color[2], color[3], 1)
             segment:SetRotation(-angle)
         end
     end
+    for rest = index + 1, RING_SEGMENTS do
+        frame.segments[rest]:Hide()
+    end
+end
+
+---The progress: short gold pieces laid round the face, as many as the share done.
+local function setPortraitRing(frame, faceSize, share)
+    setRingParts(frame, faceSize / 2 + RING_WIDTH / 2, RING_WIDTH, { { share = share or 0, color = RING_GOLD } })
 end
 
 ---The badge on the face's lower right: ready, unknown, or why a member is not on the quest; none for one on it.
@@ -1188,6 +1224,82 @@ function Widgets.setPortrait(frame, member, faceSize)
         badgeName = share == 1 and "ready" or share == nil and "unknown" or nil
     end
     setPortraitBadge(frame, faceSize, BADGES[badgeName or ""])
+    frame:Show()
+end
+
+---------------------------------------------------------------------------------------------------------------
+-- A dungeon's medallion
+
+local MEDALLION_RING = 4
+
+---A round picture of a place in a ring that fills in parts, as a party member's face fills with their progress: the
+---Dungeons tab's list shows each dungeon so, its quests done, in the log and to pick up round its picture. It takes no
+---clicks.
+function Widgets.createMedallion(parent)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame.edge = createRound(frame, "BORDER", 0)
+    frame.track = createRound(frame, "BORDER", 1)
+    createRingSegments(frame)
+    frame.rim = createRound(frame, "ARTWORK", 0)
+    frame.picture = createRound(frame, "ARTWORK", 1)
+    frame.badgeEdge = createRound(frame, "OVERLAY", 0)
+    frame.badgeFill = createRound(frame, "OVERLAY", 1)
+    frame.badgeIcon = frame:CreateTexture(nil, "OVERLAY", nil, 2)
+    frame:EnableMouse(false)
+    return frame
+end
+
+local function setMedallionPicture(frame, pictureSize, medallion)
+    placeOnPortrait(frame, frame.picture, pictureSize)
+    local picture = medallion.picture
+    if type(picture) == "table" and picture.atlas then
+        Widgets.setAtlas(frame.picture, picture.atlas)
+    else
+        frame.picture:SetTexture(picture)
+        local coords = medallion.texCoord or { 0, 1, 0, 1 }
+        frame.picture:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+    end
+    frame.picture:SetDesaturated(medallion.isDone == true)
+    local tint = medallion.tint or { 1, 1, 1 }
+    local shade = medallion.isDone and 0.75 or 1
+    frame.picture:SetVertexColor(tint[1] * shade, tint[2] * shade, tint[3] * shade)
+end
+
+---Shows a place on a medallion made by Widgets.createMedallion: its picture, the ring in its parts, and the game's
+---tick on its rim once it is all done.
+---@param medallion { picture: string|number|table, texCoord: number[]?, tint: number[]?, parts: table[], isDone: boolean? }
+---@param size number Across, ring included
+---@return string key All a medallion shows, to tell one drawn the same again (its ring's pieces, its picture and its
+---badge are a few dozen calls each, and a list draws a score of medallions)
+local function composeMedallionKey(medallion, size)
+    local parts = { size, tostring(medallion.picture), tostring(medallion.isDone) }
+    for _, coord in ipairs(medallion.texCoord or {}) do
+        parts[#parts + 1] = coord
+    end
+    for _, part in ipairs(medallion.parts or {}) do
+        parts[#parts + 1] = string.format("%.3f:%s", part.share, tostring(part.color))
+    end
+    return table.concat(parts, "|")
+end
+
+function Widgets.setMedallion(frame, medallion, size)
+    local key = composeMedallionKey(medallion, size)
+    if frame.omqMedallionKey == key then
+        frame:Show()
+        return -- (drawn the same already: nothing to ask of the game)
+    end
+    frame.omqMedallionKey = key
+    frame:SetSize(size, size)
+    placeOnPortrait(frame, frame.edge, size)
+    frame.edge:SetColorTexture(0, 0, 0, 1)
+    placeOnPortrait(frame, frame.track, size - 2)
+    frame.track:SetColorTexture(RING_TRACK[1], RING_TRACK[2], RING_TRACK[3], 1)
+    setRingParts(frame, size / 2 - 1 - MEDALLION_RING / 2, MEDALLION_RING, medallion.parts)
+    local pictureSize = size - 2 * MEDALLION_RING - 4
+    placeOnPortrait(frame, frame.rim, pictureSize + 2)
+    frame.rim:SetColorTexture(0, 0, 0, 1)
+    setMedallionPicture(frame, pictureSize, medallion)
+    setPortraitBadge(frame, pictureSize, medallion.isDone and BADGES.ready or nil)
     frame:Show()
 end
 
@@ -1254,6 +1366,10 @@ local function createPortraitItem(canvas)
     return Widgets.remember(Widgets.createPortrait(canvas.content))
 end
 
+local function createMedallionItem(canvas)
+    return Widgets.remember(Widgets.createMedallion(canvas.content))
+end
+
 local function handleButtonClick(self, mouseButton)
     if mouseButton == "RightButton" then
         if self.handleRightClick then
@@ -1307,7 +1423,7 @@ function Canvas:clear()
 end
 
 ---A text, its top left corner at x, y; it wraps at options.width unless single-line.
----@param options { width: number?, font: string?, fontSize: number?, color: number[]?, justify: string?, isSingleLine: boolean? }?
+---@param options { width: number?, font: string?, fontSize: number?, color: number[]?, justify: string?, isSingleLine: boolean?, spacing: number? }?
 ---@return number height, number width Of the text as drawn (then the text itself, to change until the next drawing)
 function Canvas:addText(text, x, y, options)
     options = options or NO_OPTIONS
@@ -1328,6 +1444,7 @@ function Canvas:addText(text, x, y, options)
     fontString:SetJustifyH(options.justify or "LEFT")
     fontString:SetJustifyV("TOP")
     fontString:SetWordWrap(not options.isSingleLine)
+    fontString:SetSpacing(options.spacing or 0) -- (the room between its lines)
     fontString:SetWidth(options.width or 0)
     fontString:SetText(text)
     Widgets.setColor(fontString, options.color or Widgets.COLORS.white)
@@ -1364,29 +1481,29 @@ end
 function Canvas:addImage(x, y, width, height, texture, texCoords, color, level, tintAlpha)
     local icon = acquire(self.pools.icons, createIcon, self)
     icon:SetDrawLayer("OVERLAY", level or 0)
-    if tintAlpha then
-        icon:SetVertexColor(color and color[1] or 1, color and color[2] or 1, color and color[3] or 1, tintAlpha)
-    else
-        icon:SetVertexColor(color and color[1] or 1, color and color[2] or 1, color and color[3] or 1)
-    end
     Widgets.place(icon, "TOPLEFT", self.content, "TOPLEFT", x, -y)
     icon:SetSize(width, height)
-    icon:SetAlpha(1) -- icons are reused from one drawing to the next, and one may have been faded
-    icon:SetDesaturated(false) -- and one greyed (a quest icon tinted: MapMarks.dressQuestIcon); remembered, so free
     if type(texture) == "table" then
         if icon.omqAtlas ~= texture.atlas then -- (not when it shows this atlas already)
             -- Cleared first: the texture is reused, and an atlas the client does not know would leave the last picture
             icon:SetTexture(nil)
             Widgets.setAtlas(icon, texture.atlas) -- the atlas brings its own part of the picture
         end
-        return icon
-    end
-    icon:SetTexture(texture)
-    if texCoords then
-        icon:SetTexCoord(texCoords[1], texCoords[2], texCoords[3], texCoords[4])
     else
-        icon:SetTexCoord(0, 1, 0, 1)
+        icon:SetTexture(texture)
+        if texCoords then
+            icon:SetTexCoord(texCoords[1], texCoords[2], texCoords[3], texCoords[4])
+        else
+            icon:SetTexCoord(0, 1, 0, 1)
+        end
     end
+    -- The tint, the fade and the greying after the picture: a new picture may come with its own (the game resets them
+    -- on some), so set before it they could be lost
+    icon:SetVertexColor(color and color[1] or 1, color and color[2] or 1, color and color[3] or 1)
+    -- How much of it shows, as the picture's own alpha (a tint's alpha is not honoured on every picture in the game);
+    -- set every time, as icons are reused from one drawing to the next and one may have been faded
+    icon:SetAlpha(tintAlpha or 1)
+    icon:SetDesaturated(false) -- and one greyed (a quest icon tinted: MapMarks.dressQuestIcon); remembered, so free
     return icon
 end
 
@@ -1398,6 +1515,137 @@ end
 ---@return table texture To change while it is shown, until the next drawing
 function Canvas:addIcon(x, y, size, texture, color, level, texCoords)
     return self:addImage(x, y, size, size, texture, texCoords, color, level)
+end
+
+local atlasParts = {} -- [atlas] = { file, left, right, top, bottom, width, height }, or false where the client lacks it
+
+---@return table|false part Where one of the game's atlases lies in its file: the file and the part's texture
+---coordinates (left, right, top, bottom), and its size in its own pixels; false where this client lacks it
+function Widgets.getAtlasPart(atlas)
+    if atlasParts[atlas] == nil then
+        local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas)
+        local file = type(info) == "table" and (info.file or info.filename)
+        atlasParts[atlas] = file
+                and {
+                    file = file,
+                    left = info.leftTexCoord or 0,
+                    right = info.rightTexCoord or 1,
+                    top = info.topTexCoord or 0,
+                    bottom = info.bottomTexCoord or 1,
+                    width = info.width or 1,
+                    height = info.height or 1,
+                }
+            or false
+    end
+    return atlasParts[atlas]
+end
+
+---A slice of an atlas's picture as wide as a place of the given shape, cut from the picture's own height: a
+---wide picture (a Group Finder button's) shows a part of itself, not squeezed.
+---@param fromShare number Where the slice starts, as a share of the picture's width (0 to 1)
+---@return (number|string)? file nil where the client lacks the atlas
+---@return number[]? texCoords left, right, top, bottom
+function Widgets.getAtlasSlice(atlas, width, height, fromShare)
+    local part = Widgets.getAtlasPart(atlas)
+    if not part or height <= 0 then
+        return nil, nil
+    end
+    local share = math.min(1, (width / height) / (part.width / part.height))
+    local start = math.min(fromShare, 1 - share)
+    local span = part.right - part.left
+    local left = part.left + span * start
+    return part.file, { left, left + span * share, part.top, part.bottom }
+end
+
+---Draws Widgets.getAtlasSlice's slice of a picture.
+---@return boolean isDrawn The client has the atlas
+function Canvas:addAtlasSlice(x, y, width, height, atlas, fromShare, color, level)
+    local file, texCoords = Widgets.getAtlasSlice(atlas, width, height, fromShare)
+    if not file then
+        return false
+    end
+    self:addImage(x, y, width, height, file, texCoords, color, level)
+    return true
+end
+
+local WHITE_TEXTURE = "Interface\\Buttons\\WHITE8X8"
+
+---A colour fading across a box from left to right, from one alpha to another (a picture darkened where words lie on
+---it); one even alpha, halfway, where the client cannot draw a gradient.
+function Canvas:addFade(x, y, width, height, color, fromAlpha, toAlpha, level)
+    local fade = self:addImage(x, y, width, height, WHITE_TEXTURE, nil, color, level, (fromAlpha + toAlpha) / 2)
+    if fade.SetGradient and CreateColor then
+        local red, green, blue = color[1], color[2], color[3]
+        fade:SetGradient("HORIZONTAL", CreateColor(red, green, blue, fromAlpha), CreateColor(red, green, blue, toAlpha))
+    end
+    return fade
+end
+
+local NINE_SLICE_COLUMNS = { "start", "middle", "end" }
+
+---One of the game's framed atlases (a nine-slice: corners, edges, middle) drawn round a box of any size, its corners
+---kept square at the given size; the middle left out, so what is drawn under the frame shows through.
+---@param options { margin: number, corner: number } The corners' size in the atlas's own pixels, and as drawn
+---@return boolean isDrawn The client has the atlas
+-- A chip's two pictures, white to be tinted (the addon's own: the game has no rounded tag): the pill filled, and its
+-- outline. Each is drawn in three: its round left end, its middle stretched, its round right end.
+local CHIP_FILL, CHIP_EDGE = MENU_MEDIA .. "ChipFill", MENU_MEDIA .. "ChipEdge"
+local CHIP_SLICES = { { 0, 0.25 }, { 0.25, 0.75 }, { 0.75, 1 } }
+
+local function addPillPicture(canvas, x, y, width, height, texture, color, alpha, level)
+    local capWidth = math.min(math.floor(height / 2), math.floor(width / 2))
+    local widths = { capWidth, width - 2 * capWidth, capWidth }
+    for index, slice in ipairs(CHIP_SLICES) do
+        if widths[index] > 0 then
+            canvas:addImage(x, y, widths[index], height, texture, { slice[1], slice[2], 0, 1 }, color, level, alpha)
+            x = x + widths[index]
+        end
+    end
+end
+
+---A rounded tag's back, as a chip of words or marks lies on: its fill and its outline, each in a colour and how much
+---of it shows (a fill faint enough to let the card under it through).
+---@param look { fill: number[], fillAlpha: number, edge: number[], edgeAlpha: number }
+function Canvas:addPill(x, y, width, height, look, level)
+    addPillPicture(self, x, y, width, height, CHIP_FILL, look.fill, look.fillAlpha, level)
+    addPillPicture(self, x, y, width, height, CHIP_EDGE, look.edge, look.edgeAlpha, level)
+end
+
+function Canvas:addNineSliceFrame(x, y, width, height, atlas, options, level)
+    local part = Widgets.getAtlasPart(atlas)
+    if not part then
+        return false
+    end
+    local marginX = (part.right - part.left) * options.margin / part.width
+    local marginY = (part.bottom - part.top) * options.margin / part.height
+    local corner = options.corner
+    local coordsX = {
+        start = { part.left, part.left + marginX },
+        middle = { part.left + marginX, part.right - marginX },
+        ["end"] = { part.right - marginX, part.right },
+    }
+    local coordsY = {
+        start = { part.top, part.top + marginY },
+        middle = { part.top + marginY, part.bottom - marginY },
+        ["end"] = { part.bottom - marginY, part.bottom },
+    }
+    local placeX =
+        { start = { x, corner }, middle = { x + corner, width - 2 * corner }, ["end"] = { x + width - corner, corner } }
+    local placeY = {
+        start = { y, corner },
+        middle = { y + corner, height - 2 * corner },
+        ["end"] = { y + height - corner, corner },
+    }
+    for _, row in ipairs(NINE_SLICE_COLUMNS) do
+        for _, column in ipairs(NINE_SLICE_COLUMNS) do
+            if not (row == "middle" and column == "middle") then
+                local u, v = coordsX[column], coordsY[row]
+                local px, py = placeX[column], placeY[row]
+                self:addImage(px[1], py[1], px[2], py[2], part.file, { u[1], u[2], v[1], v[2] }, nil, level)
+            end
+        end
+    end
+    return true
 end
 
 local ICON_RIM, ICON_EDGE = { 0.42, 0.29, 0.15 }, { 0, 0, 0 }
@@ -1509,6 +1757,14 @@ function Canvas:addPortrait(x, y, faceSize, member)
     portrait:SetFrameLevel((self.content:GetFrameLevel() or 1) + 3)
     Widgets.setPortrait(portrait, member, faceSize)
     Widgets.place(portrait, "TOPLEFT", self.content, "TOPLEFT", x, -y)
+end
+
+---A place's medallion (Widgets.setMedallion), its top left corner at x, y.
+function Canvas:addMedallion(x, y, size, medallion)
+    local frame = acquire(self.pools.medallions, createMedallionItem, self)
+    frame:SetFrameLevel((self.content:GetFrameLevel() or 1) + 3)
+    Widgets.setMedallion(frame, medallion, size)
+    Widgets.place(frame, "TOPLEFT", self.content, "TOPLEFT", x, -y)
 end
 
 ---An area that reacts to the mouse, lit up while hovered.
@@ -1733,7 +1989,7 @@ end
 ---@return table canvas With frame (the scroll frame), content and width (the drawable width)
 function Widgets.createCanvas(name, parent, width, height, hintOverhang)
     local canvas = setmetatable({ width = width - SCROLL_BAR_WIDTH, height = height, pools = {} }, Canvas)
-    for _, poolName in ipairs({ "texts", "rects", "dots", "icons", "buttons", "marks", "portraits" }) do
+    for _, poolName in ipairs({ "texts", "rects", "dots", "icons", "buttons", "marks", "portraits", "medallions" }) do
         canvas.pools[poolName] = { usedCount = 0 }
     end
     canvas.frame = createScrollFrame(name, parent)

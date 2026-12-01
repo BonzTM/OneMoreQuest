@@ -164,6 +164,7 @@ local DEFAULT_SETTINGS = {
     shouldAnnounceSolo = false, -- show those lines in the player's own chat when not in a group
     killCounts = {}, -- [character] = { [questId] = { [objective] = { kills, knownKills, chanceSum, startFulfilled } } }
     missedQuests = {}, -- [questId] = { title, zoneId, reason }: quests the game offered that the lists missed
+    preloadPictures = {}, -- the pictures the quest window showed at its last first opening: asked for at login (PicturePreload)
     questsNotInGame = {}, -- [game build] = { [questId] = true }: quests the database knows that the game said it has not (false: a giver offered it since)
     hasAnsweredQuestie = false, -- the player answered whether to turn Questie off, so it is not asked again
     hasAnsweredMapUtils = false, -- the same for MapUtils' own quest givers and turn-ins

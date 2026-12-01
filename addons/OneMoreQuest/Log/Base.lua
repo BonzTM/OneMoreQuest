@@ -27,12 +27,17 @@ ns.LogStyle, ns.LogState, ns.LogActions = Style, State, Actions
 ns.LogList, ns.LogQuestPage, ns.LogQuestsTab, ns.LogAvailableTab, ns.LogSettingsView, ns.LogWindow =
     {}, {}, {}, {}, {}, {}
 ns.LogDiagram = {} -- the quest diagram, a window of its own opened from a quest's page
-ns.LogDungeonsTab = {} -- the Dungeons tab: every dungeon with quests for the player, and a dungeon's page
+ns.LogDungeonsTab = {} -- the Dungeons tab: every dungeon with quests for the player
+ns.LogDungeonPage = {} -- a dungeon's page on that tab: its runs, the party, what is left to win
+ns.LogDungeonDiagram = {} -- a dungeon's runs as a diagram, in the quest diagram's window
 
 local LIST_WIDTH, PAGE_WIDTH = 330, 330
 local PANEL_WIDTH = LIST_WIDTH + PAGE_WIDTH + 4
 local PAGE_CONTENT_WIDTH = PAGE_WIDTH - ns.Widgets.SCROLL_BAR_WIDTH -- the page itself; the scroll bar stands beside it
-local TITLE_HEIGHT, BAR_HEIGHT = 30, 40 -- the tab row over the list, the button bar under the page
+local TITLE_HEIGHT, BAR_HEIGHT = 30, 40 -- the flat border's buttons' room at the top, the button bar under the page
+-- Over the list: the tabs as pictures from the game's Group Finder
+local TAB_ROW_HEIGHT = 37 -- the window's 3 of edge, then the tabs (34), nothing round them
+local LIST_TOP = TAB_ROW_HEIGHT
 local PAGE_TOP = 1 -- the quest page starts at the window's top: the tab row is only as wide as the list
 local SEARCH_HEIGHT = 32
 local LOW_LEVEL_BAR_HEIGHT = 30 -- the fixed line under the Available list
@@ -91,7 +96,6 @@ State.isMapFollowPaused = false -- set while a button turns the map, so the Avai
 State.view = "quests" -- what the window shows: "quests" (the two tabs), "settings" or "chronicle"
 State.isSettingsDrawn = false -- the last drawing was the settings, so the quest list's places are kept aside
 State.settingsSectionIndex = 1 -- the section of the settings on the page
-local nativeTabs = {} -- the tabs that are the game's own
 -- State.setLowLevelCount: defined with the Available tab
 -- State.zoneDropdown: the Available tab's location, as the game's own dropdown, when the client has one
 -- Which quests the list keeps (all, ready, tracked): the game's dropdown beside the search, and how many quests
@@ -483,6 +487,19 @@ Style.TAB_DUNGEONS = TAB_DUNGEONS
 Style.TAB_LABELS = TAB_LABELS
 Style.TAB_QUESTS = TAB_QUESTS
 Style.TITLE_HEIGHT = TITLE_HEIGHT
+Style.TAB_ROW_HEIGHT = TAB_ROW_HEIGHT
+Style.LIST_TOP = LIST_TOP
+-- The tabs' marks, before their names: the quest log's ?, the ! of quests to pick up (the Dungeons tab's swirl is
+-- Widgets.getDungeonMarkup)
+-- The newer quest log's gold frame, drawn round a card in nine pieces (Canvas:addNineSliceFrame): the dungeons in the
+-- list and a run's quests on a dungeon's page. A corner is 24 of the art's pixels drawn in 12, so its gold edge keeps
+-- half its width, as the newer quest log draws it
+Style.GOLD_FRAME = { atlas = "questlog-frame", margin = 24, corner = 12 }
+Style.TAB_MARKS = { "Interface\\GossipFrame\\ActiveQuestIcon", "Interface\\GossipFrame\\AvailableQuestIcon" }
+-- Each tab's picture, from the game's Group Finder: the open road, the green wilds, a dungeon's hall
+-- The tabs' pictures, from the Group Finder: the open road, the green wilds, and for Dungeons the delves' violet hall,
+-- the violet a dungeon's page shades into
+Style.TAB_PICTURES = { "groupfinder-button-questing", "groupfinder-button-custom-pve", "groupfinder-button-delves" }
 Style.ZONE_MENU_HEIGHT = ZONE_MENU_HEIGHT
 State.detailScrollByTab = detailScrollByTab
 State.filterDropdown = filterDropdown
@@ -493,7 +510,6 @@ State.hoveredQuestIds = hoveredQuestIds
 Actions.isMatch = isMatch
 State.listOpening = listOpening
 State.listScrollByTab = listScrollByTab
-State.nativeTabs = nativeTabs
 Actions.selectQuest = selectQuest
 Actions.showChosenQuestStart = showChosenQuestStart
 Actions.showPlaceOnMap = showPlaceOnMap

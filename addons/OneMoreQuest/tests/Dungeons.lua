@@ -664,6 +664,48 @@ test("quest providers: each field trickles down to the first provider that knows
     expectEqual(ns.Database.getQuestField(501, "requiredSourceItems"), nil, "nobody knows it: QuestieDB's empty value")
 end)
 
+test("quest providers: the journal is the word on a dungeon quest's side, start, storyline, pay and need", function()
+    local ns = createAddon()
+    ns.Integrations.register({
+        id = "Test",
+        label = "Test",
+        providers = {
+            questData = {
+                name = "Test",
+                order = 20,
+                authorityFields = { requiredRaces = true },
+                getQuestField = function(questId, field)
+                    return questId == 501 and field == "requiredRaces" and 0 or nil
+                end,
+                isStartedInside = function(questId)
+                    return questId == 501 or nil
+                end,
+                getQuestChainOf = function(questId)
+                    local isStep = questId == 9811 or questId == 9812 or questId == 501
+                    return isStep and { 9811, 9812, 501 } or nil
+                end,
+                getQuestExperience = function(questId)
+                    return questId == 777777 and 1200 or nil
+                end,
+                isOptional = function(questId)
+                    return questId == 501 or nil
+                end,
+            },
+        },
+    })
+    expectEqual(ns.Database.getQuestField(501, "requiredRaces"), 0, "its side over QuestieDB's, even any race")
+    expectEqual(ns.Database.isQuestStartedInside(501), true, "where it is picked up")
+    expectEqual(ns.Database.isQuestStartedInside(502), nil, "a quest it does not list: nothing said")
+    local questIds, neededBy = ns.Chain.getStepsBefore(501)
+    expectEqual(table.concat(questIds, ","), "9811,9812", "its storyline, as it lists it")
+    expectEqual(neededBy[9811] == 9812 and neededBy[9812] == 501, true, "each step needed by the next")
+    expectEqual(table.concat(ns.Chain.getQuestIds(9812), ","), "9811,9812,501", "the same chain asked from any step")
+    expectEqual(select(1, ns.Chain.getStep(9812)), 2, "and the same step number everywhere")
+    expectEqual(ns.Database.getQuestExperience(777777, nil), 1200, "a quest QuestieDB has no pay for: the provider's")
+    expectEqual(ns.Database.isQuestOptional(501), true, "and whether it is needed at all")
+    expectEqual(ns.Database.isQuestOptional(502), false, "a quest it does not mark is needed")
+end)
+
 test(
     "quest providers: a quest QuestieDB files nowhere goes under the provider's dungeon, marked at its way in",
     function()
@@ -778,6 +820,206 @@ test(
             "QuestieDB's own creatures stay its own"
         )
         Quest.Get, C_AddOns.IsAddOnLoaded, _G.ForeverDungeonJournal_NS = savedQuest, savedLoaded, nil
+    end
+)
+
+test("a dungeon's quests make runs: a chain step handed in outside sends its next step to another run", function()
+    local ns = createAddon()
+    addDungeon()
+    local Quest = LibQuestieDB.Quest
+    local savedQuest = Quest.Get
+    -- The Archivist inside the keep: killed for the first quest, handed in to Deathguard Morris outside; only then
+    -- the second, back inside
+    local QUESTS = {
+        [9801] = { name = "The Archivist's Key", questLevel = 22, nextQuestInChain = 9802 },
+        [9802] = { name = "Back to the Keep", questLevel = 23, preQuestSingle = { 9801 } },
+    }
+    Quest.Get = function(id, field)
+        local quest = QUESTS[id]
+        if not quest then
+            return savedQuest(id, field)
+        end
+        local common = { startedBy = { { 9003 } }, finishedBy = { { 9003 } }, objectives = { { { 5003 } } } }
+        if quest[field] ~= nil then
+            return quest[field]
+        end
+        return common[field]
+    end
+    local run = {
+        inLog = { { questId = 9801, title = "The Archivist's Key", level = 22 } },
+        pickUp = {},
+        foundInside = {},
+        behindLeadIn = {
+            {
+                questId = 9802,
+                title = "Back to the Keep",
+                level = 23,
+                leadInIds = { 9801 },
+                starterName = "Deathguard Morris",
+            },
+        },
+        notYet = {},
+        done = {},
+        doneCount = 0,
+    }
+    local plan = ns.DungeonRuns.compose(run, { dungeonId = 209, minLevel = 18, maxLevel = 25 })
+    expectEqual(#plan.runs, 2, "two runs: the key is handed in outside before the next step")
+    local first, second = plan.runs[1] or {}, plan.runs[2] or {}
+    expectEqual(first.checklist[1].isDone, true, "the quest in the log is ticked on the checklist")
+    expectEqual(first.handIn[1] and first.handIn[1].text, "Deathguard Morris", "it is handed in outside, after the run")
+    expectEqual(second.afterTitle, "The Archivist's Key", "the second run opens once the first quest is handed in")
+    local pickUp = second.checklist and second.checklist[1] or {}
+    expectEqual(pickUp.text, "Pick up [23] Back to the Keep", "its quest is to pick up first")
+    expectEqual(pickUp.isDone, false, "not seen to yet")
+    local inside = second.inside and second.inside[1] or {}
+    expectEqual(inside.text, "[23] Back to the Keep", "inside, a row for the quest")
+    expectEqual(inside.note, "Keep Archivist", "with its work, from the database")
+    expectEqual(first.readyCount >= 1, true, "the run counts what is ready")
+    local root = second.tree and second.tree[1] or {}
+    expectEqual(root.questId, 9802, "the second run's tree starts with its quest")
+    expectEqual(root.afterTitle, "The Archivist's Key", "saying which quest it comes after")
+    expectEqual(root.state, "later", "marked as one that comes after the quest above")
+    Quest.Get = savedQuest
+end)
+
+test(
+    "a run's quest carries its storyline: every step before it numbered, done ones counted, side-by-side steps told",
+    function()
+        local ns, state = createAddon()
+        addDungeon()
+        local Quest = LibQuestieDB.Quest
+        local savedQuest = Quest.Get
+        -- The Keeper's errand (done), then the two tasks it opens, both needed for the last step inside
+        local QUESTS = {
+            [9811] = { name = "The Keeper's Errand", questLevel = 20 },
+            [9812] = { name = "Lamp Oil", questLevel = 21, preQuestSingle = { 9811 } },
+            [9813] = { name = "Rope", questLevel = 21, preQuestSingle = { 9811 } },
+            [9814] = { name = "Into the Vault", questLevel = 23, preQuestGroup = { 9812, 9813 } },
+        }
+        Quest.Get = function(id, field)
+            local quest = QUESTS[id]
+            if not quest then
+                return savedQuest(id, field)
+            end
+            local common = { startedBy = { { 9003 } }, finishedBy = { { 9003 } }, objectives = { { { 5003 } } } }
+            if quest[field] ~= nil then
+                return quest[field]
+            end
+            return common[field]
+        end
+        state.turnedInQuestIds[9811] = true
+        setQuest(state, 9812, false, {})
+        local questIds, neededBy = ns.Chain.getStepsBefore(9814)
+        expectEqual(table.concat(questIds, ","), "9811,9812,9813", "earliest first, each after what it needs")
+        expectEqual(neededBy[9812] == 9814 and neededBy[9813] == 9814, true, "both tasks are needed for the last step")
+        local run = {
+            inLog = {},
+            pickUp = {},
+            foundInside = {},
+            behindLeadIn = {
+                {
+                    questId = 9814,
+                    title = "Into the Vault",
+                    level = 23,
+                    leadInIds = { 9812 },
+                    starterName = "The Keeper",
+                },
+            },
+            notYet = {},
+            done = {},
+            doneCount = 0,
+        }
+        local plan = ns.DungeonRuns.compose(run, { dungeonId = 209, minLevel = 18, maxLevel = 25 })
+        -- (on the second run: the oil is fetched inside and handed in outside)
+        local lastRun = plan.runs[#plan.runs] or {}
+        local node = lastRun.tree and lastRun.tree[1] or {}
+        local steps = node.steps or {}
+        expectEqual(#steps, 4, "its three steps before it, then the quest itself")
+        expectEqual(node.doneStepCount, 1, "the errand is done")
+        expectEqual(steps[1] and steps[1].state, "done", "the first step ticked")
+        expectEqual(steps[2] and steps[2].state, "log", "the oil in the log")
+        expectEqual(steps[3] and steps[3].number, 3, "numbered as the journal numbers them")
+        expectEqual(steps[4] and steps[4].isSelf, true, "the quest itself last")
+        -- Each step still to do says where it is taken, done and handed in; one done needs no route
+        expectEqual(steps[1] and steps[1].route, nil, "the errand done: no route")
+        local logRoute = steps[2] and steps[2].route or {}
+        expectEqual(logRoute[1] and logRoute[1].kind ~= "take", true, "the oil in the log: no taking it again")
+        expectEqual(logRoute[#logRoute] and logRoute[#logRoute].kind, "hand", "it ends where it is handed in")
+        local ownRoute = node.route or {}
+        expectEqual(ownRoute[1] and ownRoute[1].kind, "take", "the card's quest, to pick up: taken first")
+        Quest.Get = savedQuest
+    end
+)
+
+test("a dungeon's party: each member, who has the run's quests, and the group on the checklist", function()
+    local ns, state = createAddon()
+    addDungeon()
+    installGroup(state)
+    setQuest(state, 601, false, { killObjective(0, 1) })
+    state.partyMembers.party1.questIds[601] = true
+    local party = ns.DungeonRuns.composeParty(209, { 601 })
+    expectEqual(party and party.size, 3, "the player and two members")
+    expectEqual(party and #party.members, 2, "each member listed")
+    local quest = party and party.quests[1] or { states = { has = {} } }
+    expectEqual(quest.isMine, true, "the player has the quest")
+    expectEqual(quest.states.has[1], "Mira Dawnfield", "and so does Mira")
+    local mira = party and party.members[1] or {}
+    expectEqual(mira.questCount, 1, "Mira has one of the run's quests")
+    -- The page draws them: the runs, the party, the rewards left
+    ns.Log.create()
+    ns.MapDock.create()
+    ns.MapDock.apply()
+    ns.Log.toggle()
+    ns.Log.showDungeon(209)
+    ns.Log.refresh()
+    expectEqual(
+        ns.LogState.shownDungeon and ns.LogState.shownDungeon.name,
+        "Shadowfang Keep",
+        "the keep's page is drawn"
+    )
+    -- Its Diagram button: the runs in the diagram's window, the quest's box among them
+    ns.LogDiagram.showDungeon(209)
+    local window = ns.LogDiagram.getWindow()
+    expectEqual(window ~= nil and window:IsShown(), true, "the dungeon's diagram opens")
+    expectEqual(window and window.boxes[1] and window.boxes[1].questId, 601, "with the run's quest in a box")
+    window:Hide()
+    removeGroup()
+end)
+
+test(
+    "DungeonJournal: a dungeon's quests are the ones the journal lists, and a quest chain's page is no dungeon",
+    function()
+        local ns = createAddon()
+        addDungeon()
+        _G.C_AddOns = _G.C_AddOns or {}
+        local savedLoaded = C_AddOns.IsAddOnLoaded
+        C_AddOns.IsAddOnLoaded = function(name)
+            return name == "ForeverDungeonJournal"
+        end
+        -- The keep's page lists Fangs and Bandits (QuestieDB files it under Tirisfal), and not the keep's own 506 and 601
+        _G.ForeverDungeonJournal_NS = {
+            DB = {
+                ["Shadowfang Keep"] = {
+                    entrance = { mapID = 1421, x = 0.45, y = 0.68 },
+                    quests = { { id = 301, name = "Fangs and Bandits" } },
+                },
+                ["Tier 0.5"] = { questChainPage = true, quests = { { id = 506 } } },
+            },
+        }
+        ns.Availability.prepare()
+        local isListed = {}
+        for _, questId in ipairs(ns.Availability.getZoneQuestIds(209)) do
+            isListed[questId] = true
+        end
+        expectEqual(isListed[301], true, "the journal's quest is the keep's")
+        expectEqual(isListed[506] or isListed[601] or false, false, "quests the journal leaves out are not")
+        expectEqual(
+            ns.Database.getDungeonByName("Shadowfang Keep").hasListedQuests,
+            true,
+            "the journal decides the keep's"
+        )
+        expectEqual(ns.Database.getDungeonByName("Tier 0.5"), nil, "a quest chain's page is no dungeon")
+        C_AddOns.IsAddOnLoaded, _G.ForeverDungeonJournal_NS = savedLoaded, nil
     end
 )
 

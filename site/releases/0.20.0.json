@@ -1,0 +1,23 @@
+{
+  "summary": "Dungeons planned as the runs they take: each quest's route in and out, storylines step by step, the DungeonJournal addon as the word on its dungeons, and the quest window's tabs drawn from the game's Group Finder.",
+  "highlights": [
+    {
+      "picture": "dungeon-runs",
+      "title": "Every run, and every quest's route",
+      "text": "A dungeon's page splits its quests into the runs they take, and says for each quest where it is taken, done and handed in: lilac inside, its zone outside, or all in one place in a word. A quest at the end of a storyline unfolds every step before it, numbered as the journal numbers them.",
+      "alt": "Uldaman's page: quest cards in the quest log's gold frame, each with its route of tags (Badlands, Inside, Badlands), and Uldaman Reagent Run's two steps unfolded under it."
+    },
+    {
+      "picture": "dungeons",
+      "title": "Each dungeon at a glance",
+      "text": "The Dungeons list is grouped by your level, each dungeon in the quest log's gold frame with a ring of its quests round its picture: green done, gold in your log, white to pick up. The quest window's tabs are pictures from the game's Group Finder.",
+      "alt": "The Dungeons tab: the dungeon list with medallions in gold frames, and Wailing Caverns' page beside it."
+    },
+    {
+      "picture": "dungeon-done",
+      "title": "A dungeon done",
+      "text": "Every quest of a dungeon done, its page wears its picture under the plate \"Every quest done\", lists each quest with who gives it, and offers the dungeons at your level to go to next.",
+      "alt": "Shadowfang Keep's finished page: its picture with the Every quest done plate, the quests done as quiet cards, and Next, at your level."
+    }
+  ]
+}

@@ -192,6 +192,9 @@ end
 ---@field questFields table<string, boolean>? The fields getQuestField may answer; with it, it is asked for those alone
 ---@field getDungeons (fun(): ProvidedDungeon[])? The dungeons it knows
 ---@field isPrimary boolean? Its dungeons keep their own IDs (QuestieDB's); another's join one of the same name
+---@field getQuestDungeonName (fun(questId: number): string?)? For a source that lists each dungeon's quests (the
+---DungeonJournal addon): the name of the dungeon it lists the quest under. Such a source decides, for the dungeons it
+---gives, which quests are theirs (Database.getListedDungeonId)
 
 ---@class ProvidedDungeon
 ---@field name string As the game names the instance
@@ -206,11 +209,15 @@ end
 -- DungeonJournal addon's, what was learned by playing. The registry keeps which are in play, in their order, once a
 -- frame: a field QuestieDB leaves empty asks them tens of thousands of times as a list is worked out.
 local Integrations = ns.Integrations
+-- The fields some provider is the word on (getAuthorityField), worked out again when the providers in play change
+local authorityFor
+
 Integrations.defineKind("questData", {
     policy = "chain",
     label = "Quest data",
     isOrderFixed = true,
     onChange = function()
+        authorityFor = nil
         Database.forgetDungeons()
     end,
 })
@@ -236,7 +243,36 @@ local function isEmpty(value)
     return value == nil or value == 0 or value == "" or (type(value) == "table" and next(value) == nil)
 end
 
+---@return any value What a provider that is the word on this field says (the journal on a dungeon quest's faction):
+---taken over QuestieDB's whenever it says anything, even 0 ("any race"); nil when none does
+local function getAuthorityField(questId, field)
+    if not authorityFor then
+        authorityFor = {}
+        for _, provider in ipairs(getProviders()) do
+            for name in pairs(type(provider.authorityFields) == "table" and provider.authorityFields or {}) do
+                authorityFor[name] = true
+            end
+        end
+    end
+    if not authorityFor[field] then
+        return nil -- (most fields: no provider is the word on them, nothing to ask)
+    end
+    for _, provider in ipairs(getProviders()) do
+        if provider.authorityFields and provider.authorityFields[field] and provider.getQuestField then
+            local provided = Integrations.call(provider, "getQuestField", questId, field)
+            if provided ~= nil then
+                return provided
+            end
+        end
+    end
+    return nil
+end
+
 function Database.getQuestField(questId, field)
+    local authority = getAuthorityField(questId, field)
+    if authority ~= nil then
+        return authority
+    end
     local value = getField("Quest", questId, field)
     if not isEmpty(value) then
         return value
@@ -268,6 +304,54 @@ function Database.getQuestField(questId, field)
         end
     end
     return value -- QuestieDB's own empty value (0, an empty table), as callers expect it
+end
+
+---@return any answer The first answer to a question about a quest from the providers that can answer it (each a
+---function of the provider's own, beyond the database's fields): its chain, whether it starts inside its dungeon...
+local function askProviders(method, questId)
+    for _, provider in ipairs(getProviders()) do
+        if provider[method] then
+            local answer = Integrations.call(provider, method, questId)
+            if answer ~= nil then
+                return answer
+            end
+        end
+    end
+    return nil
+end
+
+---@return boolean? isInside Whether a quest is picked up inside its dungeon, as a provider that is the word on it says
+---(the journal); nil when none says
+function Database.isQuestStartedInside(questId)
+    return askProviders("isStartedInside", questId)
+end
+
+---@return number[]? questIds The storyline a quest is a step of, earliest first, as a provider that is the word on it
+---lists it (the journal, for its dungeons' quests); nil when none does. The same list for each of its quests: to read
+function Database.getQuestChainOf(questId)
+    return askProviders("getQuestChainOf", questId)
+end
+
+---@return boolean? isInside Whether a quest's work is done inside its dungeon, as a provider that is the word on it says
+---(the journal); nil when none says
+function Database.isQuestWorkedInside(questId)
+    return askProviders("isWorkedInside", questId)
+end
+
+---@return boolean isOptional A provider marks the quest not needed for what it leads to (the journal's "optional")
+function Database.isQuestOptional(questId)
+    return askProviders("isOptional", questId) == true
+end
+
+---@return number? mask Every race of a faction ("Alliance", "Horde"), as a quest's requiredRaces holds them
+function Database.getFactionRaceMask(faction)
+    local enum = Database.isAvailable() and LibQuestieDB.Enum
+    local byExpansion = enum
+        and enum.byExpansion
+        and LibQuestieDB.flavor
+        and enum.byExpansion[LibQuestieDB.flavor.expansion]
+    local raceKeys = byExpansion and byExpansion.raceKeys
+    return raceKeys and raceKeys[faction == "Alliance" and "ALL_ALLIANCE" or "ALL_HORDE"] or nil
 end
 
 ---@return any value What one provider alone says (the missed-quest report asks QuestieDB itself)
@@ -506,11 +590,16 @@ local function buildDungeons()
         local others = {}
         for _, listed in ipairs(readProviderDungeons(provider)) do
             local provided = checkProvided(listed)
-            local existing = provided and not provider.isPrimary and dungeonsByName[provided.name]
-            if existing then
-                mergeIntoExisting(existing, provided)
+            local dungeon = provided and not provider.isPrimary and dungeonsByName[provided.name]
+            if dungeon then
+                mergeIntoExisting(dungeon, provided)
             elseif provided then
-                others[#others + 1] = { addDungeon(provided), provided.otherAreaIds }
+                dungeon = addDungeon(provided)
+                others[#others + 1] = { dungeon, provided.otherAreaIds }
+            end
+            -- Its quests are the ones that source lists (Database.getListedDungeonId)
+            if dungeon and provider.getQuestDungeonName then
+                dungeon.hasListedQuests = true
             end
         end
         -- The other IDs come second, so an ID that is a dungeon of its own is never taken over
@@ -595,12 +684,17 @@ function Database.getQuestieDungeons()
     return list
 end
 
+---@return number? areaId QuestieDB's area for the game's number for an instance, nil for one it does not know
+function Database.getQuestieInstanceAreaId(instanceId)
+    local support = Database.isAvailable() and LibQuestieDB.Support and LibQuestieDB.Support.Get("ZoneDB")
+    local areaIds = support and (support.instanceIdToAreaId or (support.private and support.private.instanceIdToAreaId))
+    return type(areaIds) == "table" and instanceId and areaIds[instanceId] or nil
+end
+
 ---@return number? areaId The known dungeon behind the game's number for an instance; nil for one the quest
 ---database does not know
 function Database.getKnownInstanceDungeonId(instanceId)
-    local support = Database.isAvailable() and LibQuestieDB.Support and LibQuestieDB.Support.Get("ZoneDB")
-    local areaIds = support and (support.instanceIdToAreaId or (support.private and support.private.instanceIdToAreaId))
-    local areaId = type(areaIds) == "table" and instanceId and areaIds[instanceId]
+    local areaId = Database.getQuestieInstanceAreaId(instanceId)
     local dungeon = areaId and Database.getDungeon(areaId)
     return dungeon and not dungeon.isLearned and dungeon.areaId or nil
 end
@@ -627,6 +721,23 @@ function Database.getDungeonByName(name)
     return name and dungeonsByName and dungeonsByName[name] or nil
 end
 
+---A source that lists each dungeon's quests (the DungeonJournal addon) is the word on them: a quest it lists is its
+---dungeon's, and a dungeon it gives (dungeon.hasListedQuests) has no other quests, whatever the quest database's
+---filing or the places of a quest's work say.
+---@return number? dungeonId The dungeon such a source lists the quest under; nil when none does
+function Database.getListedDungeonId(questId)
+    for _, provider in ipairs(getProviders()) do
+        if provider.getQuestDungeonName then
+            local name = Integrations.call(provider, "getQuestDungeonName", questId)
+            local dungeon = type(name) == "string" and Database.getDungeonByName(name)
+            if dungeon then
+                return dungeon.areaId
+            end
+        end
+    end
+    return nil
+end
+
 ---@return number? experience What turning the quest in gives at the level it was designed for
 ---The game pays less experience for a quest the further the character has outlevelled it: full up to five
 ---levels above the quest, then a fifth less per level, down to a tenth. The amount is then rounded to the
@@ -637,6 +748,11 @@ function Database.getQuestExperience(questId, playerLevel)
     local support = Database.isAvailable() and LibQuestieDB.Support and LibQuestieDB.Support.Get("QuestXP")
     local row = support and type(support.db) == "table" and support.db[questId]
     local questLevel, experience = row and row[1], row and row[2]
+    if not experience then
+        -- (one QuestieDB has no amount for, Forever's own: a provider's, the journal's as the game paid it)
+        experience = askProviders("getQuestExperience", questId)
+        questLevel = experience and Database.getQuestField(questId, "questLevel") or nil
+    end
     if not experience or not playerLevel or not questLevel or questLevel <= 0 then
         return experience
     end

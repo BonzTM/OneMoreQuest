@@ -337,6 +337,10 @@ end
 ---@param placeLists table[][] Places of each unfinished objective
 ---@return number? dungeonZoneId
 function Location.getQuestDungeonId(questId, placeLists)
+    local listedDungeonId = ns.Database.getListedDungeonId(questId) -- (the DungeonJournal addon's word wins)
+    if listedDungeonId then
+        return listedDungeonId
+    end
     local dungeon = ns.Database.getDungeon(ns.Database.getQuestField(questId, "zoneOrSort") or 0)
     if dungeon then
         return dungeon.areaId
@@ -577,13 +581,54 @@ function Location.getObjectivesDungeonId(questId)
     return Location.getObjectivesDungeonIds(questId)[1]
 end
 
+---@return number? dungeonId The dungeon the journal lists a quest for: its own page's, else (a step of a storyline
+---listed only in it, as Translating the Journal) the dungeon of the storyline's last quest
+function Location.getListedOrChainDungeonId(questId)
+    local dungeonId = ns.Database.getListedDungeonId(questId)
+    if dungeonId then
+        return dungeonId
+    end
+    local chain = ns.Database.getQuestChainOf(questId)
+    return chain and ns.Database.getListedDungeonId(chain[#chain]) or nil
+end
+
+---@return number? dungeonId The quest's own dungeon, where it has a giver or a starting item that the data places
+---nowhere (so in there); nil where one of them stands somewhere known (outside, as none of them was inside)
+local function getUnplacedStarterDungeonId(startedBy, starterLists, filedDungeon)
+    local hasStarter = false
+    for _, spawnLists in ipairs(starterLists) do
+        for _, spawns in ipairs(spawnLists) do
+            if type(spawns) == "table" and next(spawns) ~= nil then
+                return nil
+            end
+            hasStarter = true
+        end
+    end
+    hasStarter = hasStarter or #(startedBy[1] or {}) + #(startedBy[2] or {}) + #(startedBy[3] or {}) > 0
+    return hasStarter and filedDungeon.areaId or nil
+end
+
 ---@return number? dungeonZoneId The dungeon a quest is picked up in: its givers all stand there, or the object or
 ---item that starts it is found only there (for a quest filed under a dungeon, an item dropped at its entrance
 ---counts, as work there does); or, for a quest filed under a dungeon, whatever starts it is placed nowhere (Elder
 ---Knowledge's Titan Relic, Open the Maw's Deathstalker Agent). nil when it is picked up outside
 function Location.getPickupDungeonId(questId)
+    -- The journal is the word on its dungeons' quests (Ever After, given on a ledge in Blackrock Depths, by someone
+    -- QuestieDB has nowhere)
+    local isStartedInside = ns.Database.isQuestStartedInside(questId)
+    if isStartedInside == false then
+        return nil
+    end
+    local listedDungeonId = isStartedInside and Location.getListedOrChainDungeonId(questId)
+    if listedDungeonId then
+        return listedDungeonId
+    end
     local startedBy = ns.Database.getQuestField(questId, "startedBy") or {}
-    local filedDungeon = ns.Database.getDungeon(ns.Database.getQuestField(questId, "zoneOrSort") or 0)
+    -- The dungeon it belongs to: the journal's word, else where QuestieDB files it. A giver or item of one of its
+    -- quests that the data places nowhere is in there (Krol'dok Moulding, from Tunk)
+    local filedDungeon = ns.Database.getDungeon(
+        ns.Database.getListedDungeonId(questId) or ns.Database.getQuestField(questId, "zoneOrSort") or 0
+    )
     local startItemLists = {}
     for _, itemId in ipairs(startedBy[3] or {}) do
         addItemSpawns(startItemLists, itemId)
@@ -596,20 +641,20 @@ function Location.getPickupDungeonId(questId)
             return dungeonId
         end
     end
-    if not filedDungeon then
-        return nil
-    end
-    local hasStarter = false
-    for _, spawnLists in ipairs(starterLists) do
-        for _, spawns in ipairs(spawnLists) do
-            if type(spawns) == "table" and next(spawns) ~= nil then
-                return nil
-            end
-            hasStarter = true
+    return filedDungeon and getUnplacedStarterDungeonId(startedBy, starterLists, filedDungeon) or nil
+end
+
+---@return number? dungeonZoneId The dungeon a quest is handed in in: whoever takes it (a creature, or an object such
+---as the Discs of Norgannon) stands only there. nil when it is handed in outside
+function Location.getFinisherDungeonId(questId)
+    local finishedBy = ns.Database.getQuestField(questId, "finishedBy") or {}
+    for _, spawnLists in ipairs({ getNpcSpawnLists(finishedBy[1]), getObjectSpawnLists(finishedBy[2]) }) do
+        local dungeonId = #spawnLists > 0 and getSpawnsDungeonId(spawnLists) or nil
+        if dungeonId then
+            return dungeonId
         end
     end
-    hasStarter = hasStarter or #(startedBy[1] or {}) + #(startedBy[2] or {}) + #(startedBy[3] or {}) > 0
-    return hasStarter and filedDungeon.areaId or nil
+    return nil
 end
 
 ---The dungeons a quest is really done in: those its work lies in (Location.getObjectivesDungeonIds), the one it is
@@ -629,12 +674,7 @@ function Location.getInsideDungeonIds(questId)
         addDungeon(dungeonId)
     end
     addDungeon(Location.getPickupDungeonId(questId))
-    local finishedBy = ns.Database.getQuestField(questId, "finishedBy") or {}
-    for _, spawnLists in ipairs({ getNpcSpawnLists(finishedBy[1]), getObjectSpawnLists(finishedBy[2]) }) do
-        if #spawnLists > 0 then
-            addDungeon(getSpawnsDungeonId(spawnLists))
-        end
-    end
+    addDungeon(Location.getFinisherDungeonId(questId))
     return dungeonIds
 end
 
@@ -724,7 +764,9 @@ end
 
 ---@return QuestStep step An unfinished quest none of whose objectives the database places
 local function composeUnplacedStep(quest, playerZoneId, finisherPlaces, finisherName, unlocatedCount)
-    local questZoneId = ns.Database.getQuestField(quest.questId, "zoneOrSort") or 0
+    local questZoneId = ns.Database.getListedDungeonId(quest.questId)
+        or ns.Database.getQuestField(quest.questId, "zoneOrSort")
+        or 0
     local dungeonPlaces = {}
     if addDungeonEntrances(dungeonPlaces, questZoneId) then
         -- A dungeon quest whose objectives have no recorded place: they are inside, so the way in is the place
@@ -811,7 +853,8 @@ function Location.composeStep(quest, playerZoneId)
     local questZoneId = ns.Database.getQuestField(quest.questId, "zoneOrSort") or 0
     local homeZoneId = questZoneId > 0 and ns.Database.getParentZoneId(questZoneId) or nil
     -- Nowhere known to go (whom it is handed in to is not in the database): listed under the quest's own zone, as an
-    -- unfinished one is, not under "Unknown location"
+    -- unfinished one is, not under "Unknown location". A dungeon's quest whose step is outside (its work in Uldaman's
+    -- outer cave) lists where the step is; its row says it is for the dungeon (step.dungeonZoneId)
     local zoneId = getStepZoneId(placeLists, playerZoneId, dungeonZoneId, homeZoneId) or homeZoneId
     local places, allPlaces, otherZoneIds = splitPlacesByZone(placeLists, zoneId)
     return {
@@ -1009,6 +1052,8 @@ function Location.getWaysToGet(itemId, stillNeeded)
     return ways
 end
 
+local SOURCE_WORDS -- (below: the words for each kind of source, Location.getItemSource)
+
 ---Where one quest log objective is found, and in words what it comes from when that is not the objective
 ---itself: "Drops from ...", "Found in ...", "Sold by ...". An item bought, made or gathered rather than hunted has
 ---no words: Location.getWaysToGet says how to get it.
@@ -1032,17 +1077,31 @@ function Location.getObjectiveInfo(questId, objectiveType, typeIndex, label)
     if ns.Drops.isGotOtherwise(itemId) then
         return places, nil, itemId
     end
-    local npcId, objectId = ns.Drops.getNpcIds(itemId)[1], ns.Drops.getObjectIds(itemId)[1]
-    local vendorId = ns.Drops.getVendorIds(itemId)[1]
+    local name, kind = Location.getItemSource(itemId)
+    return places, name and ns.L(SOURCE_WORDS[kind], name) or nil, nil
+end
+
+SOURCE_WORDS = { drop = "Drops from %s", object = "Found in %s", vendor = "Sold by %s" }
+
+---Where an item comes from, by name: the creature worth hunting for it, else the first that drops it, else the
+---object it is found in, else a vendor.
+---@return string? name
+---@return string? kind "drop", "object" or "vendor"
+function Location.getItemSource(itemId)
     local huntedSource = ns.Drops.getHuntedSource(itemId)
     if huntedSource then
-        return places, ns.L("Drops from %s", huntedSource.name)
-    elseif npcId and ns.Database.getNpcField(npcId, "name") then
-        return places, ns.L("Drops from %s", ns.Database.getNpcField(npcId, "name"))
-    elseif objectId and ns.Database.getObjectField(objectId, "name") then
-        return places, ns.L("Found in %s", ns.Database.getObjectField(objectId, "name"))
-    elseif vendorId and ns.Database.getNpcField(vendorId, "name") then
-        return places, ns.L("Sold by %s", ns.Database.getNpcField(vendorId, "name"))
+        return huntedSource.name, "drop"
     end
-    return places, nil, nil
+    local npcId, objectId = ns.Drops.getNpcIds(itemId)[1], ns.Drops.getObjectIds(itemId)[1]
+    local vendorId = ns.Drops.getVendorIds(itemId)[1]
+    local npcName = npcId and ns.Database.getNpcField(npcId, "name")
+    if npcName then
+        return npcName, "drop"
+    end
+    local objectName = objectId and ns.Database.getObjectField(objectId, "name")
+    if objectName then
+        return objectName, "object"
+    end
+    local vendorName = vendorId and ns.Database.getNpcField(vendorId, "name")
+    return vendorName, vendorName and "vendor" or nil
 end
