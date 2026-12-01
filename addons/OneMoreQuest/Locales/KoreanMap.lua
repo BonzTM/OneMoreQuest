@@ -6,8 +6,8 @@ local _, ns = ...
 ns.Locale.add("ko", {
     ["Not ready to hand in yet"] = "아직 완료할 수 없음",
     -- Map marks and their tooltips (MapMarks, MapHover, MinimapPins)
-    ["the quest giver"] = "퀘스트 제공자",
-    ["quest giver"] = "퀘스트 제공자",
+    ["the quest giver"] = "퀘스트 NPC",
+    ["quest giver"] = "퀘스트 NPC",
     ["%s (in %s)"] = "%s (%s 내부)",
     ["%d other creature"] = "다른 몬스터 %d마리",
     ["Start: %s"] = "시작: %s",
@@ -60,7 +60,7 @@ ns.Locale.add("ko", {
     ["not yet"] = "아직 불가",
     ["closed"] = "불가",
     -- Said on a quest's row
-    ["any of %d givers"] = "제공자 %d명 중 하나",
+    ["any of %d givers"] = "퀘스트 NPC %d명 중 하나",
     ["any of %d places"] = "%d곳 중 한 곳",
 
     -- Skills and the quest log's categories (Availability, Database): classes and holidays stay as players say them
@@ -68,7 +68,7 @@ ns.Locale.add("ko", {
     ["Blacksmithing"] = "대장기술",
     ["Leatherworking"] = "가죽세공",
     ["Alchemy"] = "연금술",
-    ["Herbalism"] = "약초 채집",
+    ["Herbalism"] = "약초채집",
     ["Cooking"] = "요리",
     ["Mining"] = "채광",
     ["Tailoring"] = "재봉술",
@@ -78,9 +78,9 @@ ns.Locale.add("ko", {
     ["Skinning"] = "무두질",
     ["Jewelcrafting"] = "보석세공",
     ["Inscription"] = "주문각인",
-    ["Riding"] = "탈것 숙련",
-    ["Epic"] = "에픽",
-    ["Seasonal"] = "계절",
+    ["Riding"] = "탈것 타기",
+    ["Epic"] = "대규모",
+    ["Seasonal"] = "이벤트",
     ["Treasure Map"] = "보물 지도",
     ["Special"] = "특수",
     ["Legendary"] = "전설",
@@ -139,7 +139,7 @@ ns.Locale.add("ko", {
     ["Turn in to %s, %s"] = "완료: %s, %s",
     ["Show quests to pick up"] = "수락 가능 퀘스트 표시",
     ["Hide quests to pick up"] = "수락 가능 퀘스트 숨기기",
-    ['The "!" of quest givers on this map; the minimap keeps them.'] = '이 지도의 퀘스트 제공자 "!" 표시입니다. 미니맵에는 그대로 남습니다.',
+    ['The "!" of quest givers on this map; the minimap keeps them.'] = '이 지도의 퀘스트 NPC "!" 표시입니다. 미니맵에는 그대로 남습니다.',
     ["Somewhere here"] = "이 근처 어딘가",
     ["Found by you"] = "직접 찾은 곳",
     ["Dropped by %s"] = "드랍: %s",
