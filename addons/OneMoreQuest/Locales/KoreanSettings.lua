@@ -37,7 +37,7 @@ ns.Locale.add("ko", {
     -- Settings: the sections
     ["At a glance"] = "한눈에 보기",
     ["Switch whole parts, or pick a quick setup."] = "기능을 통째로 켜고 끄거나, 빠른 설정을 고릅니다.",
-    ["Pick by picture. Every change shows at once."] = "그림을 보고 고르십시오. 바꾸면 바로 적용됩니다.",
+    ["Pick by picture. Every change shows at once."] = "그림을 보고 고르세요. 바꾸면 바로 적용됩니다.",
     ["%s: switched off"] = "%s: 꺼짐",
     ["What is greyed out below does nothing until it is on."] = "아래의 회색 항목은 켜기 전까지 작동하지 않습니다.",
     ["Switch on"] = "켜기",
@@ -132,13 +132,13 @@ ns.Locale.add("ko", {
 
     -- Slash commands and messages (Core)
     ["QuestieDB is not loaded, so quests cannot be grouped by location."] = "QuestieDB가 로드되지 않아 퀘스트를 위치별로 분류할 수 없습니다.",
-    ["the settings cannot be opened right now; try again out of combat."] = "지금은 설정을 열 수 없습니다. 전투가 끝난 뒤 다시 시도하십시오.",
+    ["the settings cannot be opened right now; try again out of combat."] = "지금은 설정을 열 수 없습니다. 전투가 끝난 뒤 다시 시도하세요.",
     ["tracker locked in place."] = "추적기 위치를 고정했습니다.",
-    ["tracker unlocked, drag its title to move it."] = "추적기 고정을 풀었습니다. 제목을 드래그해 옮기십시오.",
+    ["tracker unlocked, drag its title to move it."] = "추적기 고정을 풀었습니다. 제목을 드래그해 옮기세요.",
     ["built-in tracker hidden."] = "게임 기본 추적기를 숨겼습니다.",
     ["built-in tracker shown."] = "게임 기본 추적기를 표시합니다.",
     ["the map shows the quest panels beside it."] = "지도 옆에 퀘스트 패널을 표시합니다.",
-    ["the map shows the game's own quest panel again; reopen the map."] = "지도에 게임 기본 퀘스트 패널을 다시 표시합니다. 지도를 다시 여십시오.",
+    ["the map shows the game's own quest panel again; reopen the map."] = "지도에 게임 기본 퀘스트 패널을 다시 표시합니다. 지도를 다시 여세요.",
     ["map pins shown."] = "지도 표시를 켰습니다.",
     ["map pins hidden."] = "지도 표시를 숨겼습니다.",
     ["the game's quest markers are hidden on the map."] = "지도에서 게임 기본 퀘스트 표시를 숨겼습니다.",
@@ -169,9 +169,9 @@ ns.Locale.add("ko", {
     ["Untrack"] = "추적 해제",
     ["Share with the party"] = "파티에 공유",
     ["%d of %d"] = "%d/%d",
-    ["Failed - abandon it and take it again"] = "실패 - 포기하고 다시 수락하십시오",
+    ["Failed - abandon it and take it again"] = "실패 - 포기하고 다시 수락하세요",
     ["Time left %s"] = "남은 시간 %s",
-    ["Escort: keep them alive"] = "호위: 살려 두십시오",
+    ["Escort: keep them alive"] = "호위: 살려 두세요",
     ["Quest item"] = "퀘스트 아이템",
 
     -- The window border, the map's panel toggle and the zones a quest can be done in
@@ -187,9 +187,9 @@ ns.Locale.add("ko", {
 
     -- /omq missing: the window and the messages (the report itself stays English, for the developers)
     ["%s: missed quests"] = "%s: 누락된 퀘스트",
-    ["Press Ctrl+C to copy, then paste it into a bug report for OneMoreQuest."] = "Ctrl+C로 복사해 OneMoreQuest 버그 제보에 붙여 넣으십시오.",
+    ["Press Ctrl+C to copy, then paste it into a bug report for OneMoreQuest."] = "Ctrl+C로 복사해 OneMoreQuest 버그 제보에 붙여 넣으세요.",
     ["Clear the list"] = "목록 비우기",
-    ["follow a quest first: its nearest place is measured."] = "먼저 퀘스트를 추적하십시오. 그 퀘스트의 가장 가까운 장소를 측정합니다.",
+    ["follow a quest first: its nearest place is measured."] = "먼저 퀘스트를 추적하세요. 그 퀘스트의 가장 가까운 장소를 측정합니다.",
     ["%d place where the game's quests differ from the quest database; the report to copy is open."] = "게임과 퀘스트 데이터베이스가 다른 곳 %d개를 찾았습니다. 복사할 보고서를 열었습니다.",
     ["%d place where the game's quests differ from the quest database (a giver, a turn-in, the items asked for). They are in /omq missing too."] = "게임과 퀘스트 데이터베이스가 다른 곳 %d개를 찾았습니다(퀘스트 NPC, 완료 대상, 요구 아이템). /omq missing에서도 볼 수 있습니다.",
     ["no quests missed so far: everything the game offered was already listed."] = "아직 누락된 퀘스트가 없습니다. 게임이 제시한 퀘스트는 모두 목록에 있었습니다.",
@@ -262,7 +262,7 @@ ns.Locale.add("ko", {
     ["The realm-wide drive to open Ahn'Qiraj, over on every realm: its supply donations and the cities' Commendation Signets. Most are repeatable: they show with repeatable quests included."] = "안퀴라즈를 열기 위한 서버 전체 모금 행사로, 모든 서버에서 이미 끝났습니다. 물자 기부와 도시의 표창 인장 퀘스트입니다. 대부분 반복 퀘스트라 반복 퀘스트를 포함하면 표시됩니다.",
     ["Hidden quests"] = "숨긴 퀘스트",
     ["Show again"] = "다시 표시",
-    ['Right-click a quest to pick up, in the Available list or its "!" on the map, and choose Hide this quest.'] = '수락 가능 목록의 퀘스트나 지도의 "!"를 우클릭하고 이 퀘스트 숨기기를 고르십시오.',
+    ['Right-click a quest to pick up, in the Available list or its "!" on the map, and choose Hide this quest.'] = '수락 가능 목록의 퀘스트나 지도의 "!"를 우클릭하고 이 퀘스트 숨기기를 고르세요.',
     ["Hide this quest"] = "이 퀘스트 숨기기",
     ["Hide %s"] = "%s 숨기기",
     ["%s hidden. Settings, Quests to pick up, Hidden quests brings it back."] = "%s 숨김. 설정 > 수락 가능 퀘스트 > 숨긴 퀘스트에서 되돌릴 수 있습니다.",
