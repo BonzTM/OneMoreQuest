@@ -89,6 +89,50 @@ test("every Czech phrase fills in the same values as its English, and a count ha
     expectEqual(ns.L("No such phrase %d", 4), "No such phrase 4", "a phrase without a translation stays English")
 end)
 
+test("every Korean phrase fills in the same values as its English, and a count is one phrase", function()
+    local ns = createAddon()
+    local function getBlanks(text)
+        local blanks = {}
+        for blank in text:gsub("%%%%", ""):gmatch("%%[%-%+ #0]*%d*%.?%d*[sdfgxXc]") do
+            blanks[#blanks + 1] = blank:gsub("[%-%+ #0%d%.]", "")
+        end
+        return table.concat(blanks, ",")
+    end
+    for english, korean in pairs(ns.Locale.tables.ko) do
+        expectEqual(type(korean), "string", "a translation is text, a count's too: " .. english)
+        expectEqual(
+            getBlanks(korean),
+            getBlanks(english),
+            'the same values in "' .. korean .. '" as in "' .. english .. '"'
+        )
+    end
+end)
+
+test("Korean is offered on a Korean client only, starts there, and has one form for every count", function()
+    local gameLocale = GetLocale
+    local ns = createAddon()
+    local function getValues()
+        local values = {}
+        for _, language in ipairs(ns.Locale.getLanguages()) do
+            values[#values + 1] = language.value
+        end
+        return table.concat(values, ",")
+    end
+    expectEqual(getValues(), "en,cs", "another client: no Korean, its fonts have no Hangul")
+    ns.settings.language = "ko"
+    expectEqual(ns.Locale.getLanguage(), "en", "Korean saved, another client: English")
+    GetLocale = function()
+        return "koKR"
+    end
+    expectEqual(getValues(), "en,cs,ko", "a Korean client: Korean too")
+    expectEqual(ns.Locale.getLanguage(), "ko", "and spoken")
+    ns.Locale.add("ko", { ["%d test quest"] = "테스트 퀘스트 %d개" })
+    expectEqual(ns.Lp(1, "%d test quest", "%d test quests"), "테스트 퀘스트 1개", "one")
+    expectEqual(ns.Lp(7, "%d test quest", "%d test quests"), "테스트 퀘스트 7개", "more: the same phrase")
+    expectEqual(createAddon().settings.language, "ko", "a new player on a Korean client starts in Korean")
+    GetLocale = gameLocale
+end)
+
 test(
     "in Czech, text in the game's Friz Quadrata takes a look-alike with every Czech letter; other fonts stay",
     function()
@@ -134,9 +178,9 @@ test(
     end
 )
 
-test("every window draws without errors in Czech", function()
+local function drawEveryWindow(language)
     local ns, state = createAddon()
-    ns.settings.language = "cs"
+    ns.settings.language = language
     setQuest(state, 301, false, { killObjective(5, 12), itemObjective(1, 4) })
     setQuest(state, 302, true, {})
     ns.Tracker.create()
@@ -155,7 +199,20 @@ test("every window draws without errors in Czech", function()
         ns.ChroniclePage.chapterIndex = index
         ns.Log.refresh()
     end
-    expectEqual(true, true, "drawn")
+    expectEqual(ns.Locale.getLanguage(), language, "drawn in it")
+end
+
+test("every window draws without errors in Czech", function()
+    drawEveryWindow("cs")
+end)
+
+test("every window draws without errors in Korean, on a Korean client", function()
+    local gameLocale = GetLocale
+    GetLocale = function()
+        return "koKR"
+    end
+    drawEveryWindow("ko")
+    GetLocale = gameLocale
 end)
 
 test("with Azeroth česky on, quests show its Czech titles and objectives; English stays for matching", function()

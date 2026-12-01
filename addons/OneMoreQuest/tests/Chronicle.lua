@@ -782,6 +782,23 @@ test("Czech dates: the calendar's month on its own and the weekdays over its col
     expectEqual(ns.Chronicle.formatShownDate("%B %Y", stamp), "November 2026", "English as the game gives it")
 end)
 
+test("Korean dates: the year first, then the month, the day and the weekday", function()
+    local gameLocale = GetLocale
+    GetLocale = function()
+        return "koKR"
+    end
+    local ns = createAddon()
+    ns.settings.language = "ko"
+    local stamp = os.time({ year = 2026, month = 11, day = 17, hour = 12 }) -- a Tuesday
+    expectEqual(ns.Chronicle.formatShownDate("%B %Y", stamp), "2026년 11월", "the month alone, as a heading")
+    expectEqual(ns.Chronicle.formatShownDate("%a", stamp), "화", "a weekday, short")
+    expectEqual(ns.Chronicle.formatShownDate("%A %d %B", stamp), "11월 17일 화요일", "a day with its month")
+    expectEqual(ns.Chronicle.formatShownDate("%A %d %b", stamp), "11월 17일 화요일", "the same, short")
+    expectEqual(ns.Chronicle.formatShownDate("%d %b %Y", stamp), "2026년 11월 17일", "with its year")
+    expectEqual(ns.Chronicle.formatShownDate("%d %b ", stamp) .. "12:00", "11월 17일 12:00", "before a time")
+    GetLocale = gameLocale
+end)
+
 test("the journal draws its newest quests first and the older ones on asking, not stopping at 300", function()
     local ns = createAddon()
     local entries = ns.Chronicle.getBook().entries

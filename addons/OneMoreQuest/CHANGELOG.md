@@ -2,6 +2,12 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.21.0
+
+**New**
+
+- OneMoreQuest speaks Korean (한국어): on a Korean client it starts in Korean, and Settings, About, Language switches between it and English or Czech. Quests, places, people and items keep the names the game gives them; dates read as Korean writes them (2026년 11월 17일 화요일). Korean is offered only on a Korean client, whose fonts have Hangul.
+
 ## 0.20.1
 
 **Fixed**

@@ -27,7 +27,7 @@ addons/OneMoreQuest/       the addon (Lua 5.1), as it goes into the game's Inter
   Gamepad/                 the controller support
   Integrations/            every other addon OneMoreQuest works with, one file each (Core/Integrations.lua; other
                            addons register through the public API, Core/PublicAPI.lua)
-  Locales/                 Czech
+  Locales/                 Czech, Korean
   Media/                   pictures and fonts
   tests/                   unit tests in a fake game (not shipped)
 sim/                       the simulator's scenarios, plugins and helpers (AddonSim); sim/scenarios/media/ the
