@@ -2225,6 +2225,53 @@ test("hovering a quest's area or spawn mark finds its quest, the focused one fir
     expectEqual(#ns.MapHover.findQuests(spots, areas, 30, 30, 30, 30), 0, "nothing away from them")
 end)
 
+test("a frame whose size the game keeps secret (a chat line over the map) is left to the game, not measured", function()
+    local ns = createAddon()
+    local secret = {} -- (stands in for the game's secret number: comparing it errors, as in the game)
+    setmetatable(secret, {
+        __lt = function()
+            error("attempt to compare a secret number value")
+        end,
+        __le = function()
+            error("attempt to compare a secret number value")
+        end,
+    })
+    local savedIsSecret = issecretvalue
+    issecretvalue = function(value)
+        return value == secret
+    end
+    local chatLine = {
+        GetSize = function()
+            return secret, secret
+        end,
+        GetObjectType = function()
+            return "FontString"
+        end,
+    }
+    local isFine, isPin = pcall(ns.MapHover.isOverPin, chatLine)
+    expectEqual(isFine, true, "no error over a chat line")
+    expectEqual(isPin, true, "its own: our tooltip stays out of its way")
+    expectEqual(
+        ns.MapHover.isOverPin({
+            GetSize = function()
+                return 16, 16
+            end,
+        }),
+        true,
+        "a small frame is still a pin"
+    )
+    expectEqual(
+        ns.MapHover.isOverPin({
+            GetSize = function()
+                return 500, 400
+            end,
+        }),
+        false,
+        "the map itself is not"
+    )
+    issecretvalue = savedIsSecret
+end)
+
 test("alt-click on the map focuses the quest whose area is under the cursor; several overlapping ask which", function()
     local ns, state = createAddon()
     setQuest(state, 201, false)

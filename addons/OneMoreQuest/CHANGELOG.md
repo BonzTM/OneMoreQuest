@@ -2,6 +2,12 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.20.1
+
+**Fixed**
+
+- With the map open, resting the mouse on chat text no longer causes a Lua error over and over (the game keeps a chat line's size secret, and the map's quest tooltips asked for it). Thanks to urzoth-creator for finding it.
+
 ## 0.20.0
 
 **New**

@@ -272,7 +272,13 @@ local function isForbidden(frame)
     return frame.IsForbidden ~= nil and frame:IsForbidden() == true
 end
 
----@return boolean isPin The cursor is over a pin (ours, the game's or another addon's), which has its own tooltip
+---@return boolean isSecret A value the game keeps from addons (a chat line's size): not to compare or print
+local function isSecret(value)
+    return issecretvalue ~= nil and issecretvalue(value) == true
+end
+
+---@return boolean isPin The cursor is over a pin (ours, the game's or another addon's), which has its own tooltip;
+---or over a frame whose size the game keeps secret (a chat line shown over the map), left to the game as well
 local function isOverPin(focus)
     if not focus or focus.mark then
         return focus ~= nil
@@ -284,8 +290,12 @@ local function isOverPin(focus)
         return false
     end
     local width, height = focus:GetSize()
+    if isSecret(width) or isSecret(height) then
+        return true
+    end
     return type(width) == "number" and width <= MAX_PIN_SIZE and type(height) == "number" and height <= MAX_PIN_SIZE
 end
+MapHover.isOverPin = isOverPin
 
 local isReporting = false -- /omq hover: say what the hover sees, to find out why a tooltip does not show
 local lastReport = 0
@@ -303,6 +313,9 @@ local function describeFrame(frame)
         width, height = frame:GetSize()
     end
     local name = frame.GetName and frame:GetName() or (frame.GetObjectType and frame:GetObjectType()) or "?"
+    if isSecret(width) or isSecret(height) or isSecret(name) then
+        return "a frame whose size or name the game keeps secret"
+    end
     return string.format("%s %dx%d%s", tostring(name), width or 0, height or 0, frame.mark and " (our mark)" or "")
 end
 
