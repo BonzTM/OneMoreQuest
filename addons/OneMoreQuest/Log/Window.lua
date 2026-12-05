@@ -235,7 +235,7 @@ local function placePanes(isNarrow, isSpread)
     -- in the one pane too (while the list has it, the bar is put away with the page).
     local isPad = ns.Gamepad ~= nil and ns.Gamepad.isGamepadUI()
     State.frame.bar:SetShown(not isPad)
-    TabRow.placeHints(isPad and not isSpread and State.view == "quests") -- (the settings and the chronicle hide the tabs)
+    TabRow.placeHints(isPad and not isSpread and State.view == "quests") -- (over the settings and the chronicle LB and RB step sections)
     State.pageBottom = isPad and PAGE_BOTTOM_NARROW or BAR_HEIGHT
     State.list.frame:SetShown(not isSpread)
     State.frame.divider:SetShown(not isNarrow)
@@ -479,9 +479,7 @@ function Window.putListAway()
     }) do
         control:Hide()
     end
-    for _, tab in ipairs(State.frame.tabs) do
-        tab:Hide()
-    end
+    TabRow.hide()
     local isPad = ns.Gamepad ~= nil and ns.Gamepad.isGamepadUI()
     State.frame.backStrip.text:SetText(
         (isPad and Log.getPadIconMarkup(GAMEPAD_FACE_RIGHT, 20) or BACK_ARROW_MARKUP)

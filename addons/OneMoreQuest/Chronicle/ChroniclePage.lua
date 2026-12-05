@@ -10,7 +10,6 @@ local ChroniclePage = {}
 ns.ChroniclePage = ChroniclePage
 
 ChroniclePage.chapterIndex = 1
-ChroniclePage.LIST_WIDTH = 210 -- the chapters' side: narrower than the quest list, so the page gets the room
 local selectedEntryIndex -- the journal entry on the page; 0 is the quests done before the chronicle
 local selectedZoneId
 local pageTitle, pageNote -- what the page's header says, set while the page is drawn
@@ -227,6 +226,7 @@ local STRIP_EDGE, STRIP_RIM, STRIP_FILL, STRIP_SHINE =
     { 0, 0, 0 }, { 0.42, 0.29, 0.15 }, { 0.16, 0.1, 0.05 }, { 0.22, 0.15, 0.08 }
 local STRIP_LABEL, STRIP_UNLUCKY, STRIP_LUCKY = { 0.85, 0.81, 0.66 }, { 1, 0.48, 0.35 }, { 0.54, 0.82, 0.54 }
 local STRIP_ROW_HEIGHT = 44
+local STRIP_CELL_MIN_WIDTH = 125 -- a number and its label beside the icon: narrower, and the labels are cut short
 
 local function showStripNote(button, cell)
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
@@ -241,11 +241,11 @@ end
 ---reward item is: the number large, its label under it, more about it when pointed at.
 ---@param cells { label: string, value: string, note: string?, icon: string, luck: number? }[] With a luck, the
 ---number is green when lucky and red when not
----@param columns number? Cells to a row: 3 when left out; fewer on a narrow page
+---@param columns number? Cells to a row: as many as fit, up to 3, when left out
 ---@return number y Below the strip
 local function addRewardStrip(page, y, cells, columns)
-    columns = columns or 3
     local width = page.width - 2 * PADDING
+    columns = columns or math.max(1, math.min(3, math.floor((width - 16) / STRIP_CELL_MIN_WIDTH)))
     local rowCount = math.ceil(#cells / columns)
     local height = rowCount * STRIP_ROW_HEIGHT + 12
     page:addRect(PADDING, y, width, height, STRIP_EDGE)
@@ -1908,8 +1908,7 @@ end
 ---@return number height
 local function drawList(list)
     local width = list.width
-    -- Under the flat border's buttons when they stand at the top of this side, as the settings' sections are
-    local y = ns.settings.windowBorder == "flat" and ns.Log.TITLE_HEIGHT or 4
+    local y = 4
     list:addText(
         ns.L("CHRONICLE"),
         8,

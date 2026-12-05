@@ -205,18 +205,28 @@ end
 -- Records as plaques
 
 local PLAQUE_HEIGHT = 48
+local PLAQUE_MIN_WIDTH = 160 -- the icon and a label beside it: narrower, and the labels are cut short
 local PLAQUE_RIM, PLAQUE_EDGE, PLAQUE_LOW, PLAQUE_HIGH =
     { 0.69, 0.54, 0.23 }, { 0.1, 0.06, 0.02 }, { 0.15, 0.1, 0.05 }, { 0.23, 0.16, 0.09 }
+
+---Cards side by side on the page: two while each keeps its least width, one on a narrow page.
+---@return number columns
+---@return number width Each card's
+local function placeCards(page, minWidth, gap)
+    local room = page.width - 2 * ChroniclePage.PADDING
+    local columns = room >= 2 * minWidth + gap and 2 or 1
+    return columns, math.floor((room - gap * (columns - 1)) / columns)
+end
 
 ---@param records { icon: string, label: string, value: string, when: string? }[]
 ---@return number y Below the plaques
 function ChroniclePage.addTrophies(page, y, records)
     local padding = ChroniclePage.PADDING
     local gap = 8
-    local width = math.floor((page.width - 2 * padding - gap) / 2)
+    local columns, width = placeCards(page, PLAQUE_MIN_WIDTH, gap)
     for index, record in ipairs(records) do
-        local column = (index - 1) % 2
-        local top = y + math.floor((index - 1) / 2) * (PLAQUE_HEIGHT + gap)
+        local column = (index - 1) % columns
+        local top = y + math.floor((index - 1) / columns) * (PLAQUE_HEIGHT + gap)
         local x = padding + column * (width + gap)
         -- A gold-rimmed dark plaque, lit from above
         page:addRect(x, top, width, PLAQUE_HEIGHT, PLAQUE_EDGE, 0)
@@ -246,13 +256,14 @@ function ChroniclePage.addTrophies(page, y, records)
             )
         end
     end
-    return y + math.ceil(#records / 2) * (PLAQUE_HEIGHT + gap) + 4
+    return y + math.ceil(#records / columns) * (PLAQUE_HEIGHT + gap) + 4
 end
 
 ---------------------------------------------------------------------------------------------------------------
 -- Zones as cards on their map art
 
 local CARD_HEIGHT = 72
+local CARD_MIN_WIDTH = 180 -- a zone's name and its counts on one line each: narrower, and they are cut short
 
 ---@return number|string? texture A middle tile of the zone's map art, or nil when the game has none for it
 local function getZoneArt(zoneId)
@@ -272,10 +283,10 @@ end
 function ChroniclePage.addZoneCards(page, y, zones)
     local padding = ChroniclePage.PADDING
     local gap = 8
-    local width = math.floor((page.width - 2 * padding - gap) / 2)
+    local columns, width = placeCards(page, CARD_MIN_WIDTH, gap)
     for index, zone in ipairs(zones) do
-        local column = (index - 1) % 2
-        local top = y + math.floor((index - 1) / 2) * (CARD_HEIGHT + gap)
+        local column = (index - 1) % columns
+        local top = y + math.floor((index - 1) / columns) * (CARD_HEIGHT + gap)
         local x = padding + column * (width + gap)
         local share = zone.doneCount / math.max(zone.totalCount, 1)
         page:addRect(x - 1, top - 1, width + 2, CARD_HEIGHT + 2, PLAQUE_EDGE, 0)
@@ -327,7 +338,7 @@ function ChroniclePage.addZoneCards(page, y, zones)
             ChroniclePage.showZoneNote(button, zone)
         end)
     end
-    return y + math.ceil(#zones / 2) * (CARD_HEIGHT + gap) + 4
+    return y + math.ceil(#zones / columns) * (CARD_HEIGHT + gap) + 4
 end
 
 ---------------------------------------------------------------------------------------------------------------

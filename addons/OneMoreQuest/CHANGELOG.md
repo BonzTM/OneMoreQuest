@@ -8,6 +8,14 @@ What changed in each version of OneMoreQuest. A release takes its notes from its
 
 - OneMoreQuest speaks Korean (한국어): on a Korean client it starts in Korean, and Settings, About, Language switches between it and English or Czech. Quests, places, people and items keep the names the game gives them; dates read as Korean writes them (2026년 11월 17일 화요일). Korean is offered only on a Korean client, whose fonts have Hangul.
 
+**Changed**
+
+- Settings and the Chronicle keep the My quests, Available and Dungeons tabs at the top of the window: click one to go straight back to it. The window keeps the quest log's shape too, so nothing jumps as you switch, and pages that are narrower now lay out to fit (the Chronicle's zones one to a row, the border and colour choices on two rows).
+
+**Fixed**
+
+- The My quests, Available and Dungeons tabs no longer stay gone after you close Settings or the Chronicle, or go back from a quest's page with quest details on a page of their own, until a /reload. Thanks to the player who reported it.
+
 ## 0.20.1
 
 **Fixed**

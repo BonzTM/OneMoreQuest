@@ -209,6 +209,7 @@ local function lightTab(button, isOpen)
 end
 
 ---The row as the tab just drawn leaves it: the tabs shown and placed, the open one lit, each named with its count.
+---Over the settings and the chronicle the tabs stay, none lit: a click on one goes back to it.
 ---@param tabCount number? The open tab's count, just drawn
 function TabRow.update(tabCount)
     local frame, selectedTab = State.frame, State.selectedTab
@@ -216,11 +217,12 @@ function TabRow.update(tabCount)
         frame.tabCounts[selectedTab] = tabCount
     end
     placeTabs()
-    local isLitChanged = shown.litTab ~= selectedTab
-    shown.litTab = selectedTab
+    local litTab = State.view == "quests" and selectedTab or nil
+    local isLitChanged = shown.litTab ~= litTab
+    shown.litTab = litTab
     for tabIndex, button in ipairs(frame.tabs) do
         if isLitChanged then
-            lightTab(button, tabIndex == selectedTab)
+            lightTab(button, tabIndex == litTab)
         end
         local text, count = composeTabText(tabIndex), composeCount(tabIndex) or ""
         local key = text .. "|" .. count
@@ -230,4 +232,13 @@ function TabRow.update(tabCount)
             button.count:SetText(count)
         end
     end
+end
+
+---Puts the tabs away (a quest's page over the list's place). The next update shows and places them again: what
+---the row last showed is forgotten, or the tabs would stay hidden until something else about them changed.
+function TabRow.hide()
+    for _, button in ipairs(State.frame.tabs) do
+        button:Hide()
+    end
+    shown.tabsKey = nil
 end

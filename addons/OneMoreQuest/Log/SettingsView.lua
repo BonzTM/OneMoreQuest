@@ -11,7 +11,7 @@ local setPageHeader, setPageRewards = QuestPage.setPageHeader, QuestPage.setPage
 local filterDropdown = State.filterDropdown
 local BACKGROUND, COLORS, HEADER_BAR_HIGH, HEADER_BAR_LOW, PADDING =
     Style.BACKGROUND, Style.COLORS, Style.HEADER_BAR_HIGH, Style.HEADER_BAR_LOW, Style.PADDING
-local PAPER_FILL, SELECTED_EDGE, TITLE_HEIGHT = Style.PAPER_FILL, Style.SELECTED_EDGE, Style.TITLE_HEIGHT
+local PAPER_FILL, SELECTED_EDGE = Style.PAPER_FILL, Style.SELECTED_EDGE
 
 ---------------------------------------------------------------------------------------------------------------
 -- OneMoreQuest's settings, on the page beside the list: the cog opens them in place of the quest
@@ -155,6 +155,8 @@ local function addSettingCheck(y, option)
 end
 
 -- Pictures of each choice, drawn small on the parchment
+local CHOICE_TILE_MIN_WIDTH = 66 -- a picture tile no narrower: its name under it fits on its one line
+local CHOICE_NAME_HEIGHT = 28 -- under a picture tile: its name, and the room to the next row
 local TILE_EDGE, TILE_CHOSEN_EDGE, TILE_GROUND = { 0.54, 0.45, 0.31 }, { 0.79, 0.64, 0.15 }, { 0.1, 0.085, 0.063 }
 local MAP_GROUND = { 0.45, 0.39, 0.22 }
 
@@ -601,6 +603,25 @@ local function addSegmentedChoice(y, option, isTilesOnly)
     return y + 14
 end
 
+---The picture tiles of a choice: all in one row, or in as few rows as keep each tile wide enough for its name
+---under it (a narrow page: eight colours four to a row).
+---@return number perRow
+---@return number width Each tile's
+---@return number gap Between the tiles
+local function placeChoiceTiles(count)
+    local gap = count >= 8 and 6 or 10 -- (eight colours to a row: closer, each tile and its name the wider)
+    local room = State.detail.width - 2 * PADDING
+    local perRow, width = count, 0
+    for rows = 1, count do
+        perRow = math.ceil(count / rows)
+        width = math.floor((room - gap * (perRow - 1)) / perRow)
+        if width >= CHOICE_TILE_MIN_WIDTH then
+            break
+        end
+    end
+    return perRow, width, gap
+end
+
 ---A setting with several values, as pictures to pick from: the chosen one in a gold frame with a soft glow
 ---and a tick, its name under each, and under them all what the chosen one does. Without pictures, a row of buttons.
 ---@param isTilesOnly boolean? Never a dropdown in place of the buttons
@@ -614,9 +635,9 @@ local function addSettingChoice(y, option, isTilesOnly)
     local isAvailable = ns.SettingsPage.isAvailable(option)
     y = addSettingText(y, PADDING, option, nil, not isAvailable) + 6
     local count = #option.choices
-    local gap = count >= 8 and 6 or 10 -- (eight colours to a row: closer, each tile and its name the wider)
-    local width = math.floor((State.detail.width - 2 * PADDING - gap * (count - 1)) / count)
+    local perRow, width, gap = placeChoiceTiles(count)
     local height = count >= 4 and 46 or 52
+    local rowStep = height + CHOICE_NAME_HEIGHT
     local translate = ns.L
     local function translateChoice(choice)
         return choice.isName and choice.label or translate(choice.label)
@@ -628,8 +649,10 @@ local function addSettingChoice(y, option, isTilesOnly)
     for _, choice in ipairs(option.choices) do
         standIn = standIn or (choice.isChosen and choice.isChosen() and choice) or nil
     end
+    local rowTop = y
     for index, choice in ipairs(option.choices) do
-        local x = PADDING + (index - 1) * (width + gap)
+        local x = PADDING + ((index - 1) % perRow) * (width + gap)
+        y = rowTop + math.floor((index - 1) / perRow) * rowStep
         local isChosen = choice == standIn or (not standIn and getOptionValue(option) == choice.value)
         local chosenEdge = isAvailable and TILE_CHOSEN_EDGE or DISABLED
         if isChosen then
@@ -660,7 +683,7 @@ local function addSettingChoice(y, option, isTilesOnly)
             )
         end
     end
-    y = y + height + 22
+    y = y + rowStep - 6
     if chosenNote then
         local noteHeight = State.detail:addText(
             chosenNote,
@@ -1603,8 +1626,7 @@ end
 ---edge, the others in plain text.
 ---@return number height
 local function drawSettingsSections()
-    -- The flat border keeps its settings and close buttons at the top of this side: the sections start under them
-    local y = ns.settings.windowBorder == "flat" and TITLE_HEIGHT or 4
+    local y = 4
     -- Titled as the chronicle's chapters are
     State.list:addText(
         ns.L("SETTINGS"),
@@ -1633,20 +1655,21 @@ local function drawSettingsSections()
     return y + 6
 end
 
--- The settings and the chronicle take the whole window alike: a narrow list of sections (chapters) beside the
--- page, and the quests' controls put aside. Their shared steps:
+-- The settings and the chronicle take the window alike: their sections (chapters) in the list's place under the
+-- tabs, which stay as the way back, the page beside them, and the quests' other controls put aside. Their shared
+-- steps:
 
----The list narrowed to the sections' room, and the page given the rest at its width beside the scroll bar (its
----controls are laid out for it); no place on the map is named meanwhile.
+---The list and the page where the quests have them, so nothing moves between the views; the page at its width
+---beside the scroll bar (its controls are laid out for it); no place on the map is named meanwhile.
 local function placeSectionsBesidePage()
-    State.frame.placeSplit(ns.ChroniclePage.LIST_WIDTH, 0, 0, State.pageBottom)
+    State.frame.placeSplit(Style.LIST_WIDTH, 0, 0, State.pageBottom)
     State.frame.setPageWide(false)
     State.shownPlace, State.shownTurnInPlace = nil, nil
 end
 
----Anchors the list from the window's top to its foot: no tab row or search over it.
+---Anchors the list from under the tabs to the window's foot: no search over it.
 local function placeSectionsList()
-    State.list.frame:SetPoint("TOPLEFT", State.frame, "TOPLEFT", 6, -6)
+    State.list.frame:SetPoint("TOPLEFT", State.frame, "TOPLEFT", 6, -Style.LIST_TOP)
     State.list.frame:SetPoint("BOTTOMLEFT", State.frame, "BOTTOMLEFT", 6, 6)
 end
 
@@ -1654,7 +1677,7 @@ end
 ---scroll. So it is drawn at the width with the strip first, then without it when nothing scrolls.
 ---@param draw function Draws the list and the page on their cleared canvases
 local function drawSectionsAndPage(draw)
-    local listWidth = ns.ChroniclePage.LIST_WIDTH - 6
+    local listWidth = Style.LIST_WIDTH - 6
     for _, width in ipairs({ listWidth + ns.Widgets.SCROLL_BAR_WIDTH - 1, listWidth }) do
         State.list:setWidth(width)
         State.list:clear()
@@ -1666,17 +1689,14 @@ local function drawSectionsAndPage(draw)
     end
 end
 
----The tabs, the search and the quest buttons stand aside while the settings or the chronicle are shown (the
----settings' Reset button is the views' own: each shows or hides it).
+---The search and the quest buttons stand aside while the settings or the chronicle are shown (the settings' Reset
+---button is the views' own: each shows or hides it). The tabs stay, none lit: a click on one goes back to it.
 local function hideQuestControls()
     for _, control in ipairs({
         State.frame.search,
         State.frame.availableSearch,
         State.frame.searchLabel,
         State.frame.zoneButton,
-        State.frame.status,
-        State.frame.tabRowFill,
-        State.frame.tabRowRule,
         State.frame.trackAllButton,
         State.frame.zoneMapButton,
         State.frame.trackButton,
@@ -1691,9 +1711,10 @@ local function hideQuestControls()
     }) do
         control:Hide()
     end
-    for _, tab in ipairs(State.frame.tabs) do
-        tab:Hide()
+    for _, control in ipairs({ State.frame.status, State.frame.tabRowFill, State.frame.tabRowRule }) do
+        control:Show()
     end
+    ns.LogTabRow.update()
 end
 
 local function drawSettingsSectionsAndPage()

@@ -34,7 +34,7 @@ ns.LogDungeonDiagram = {} -- a dungeon's runs as a diagram, in the quest diagram
 local LIST_WIDTH, PAGE_WIDTH = 330, 330
 local PANEL_WIDTH = LIST_WIDTH + PAGE_WIDTH + 4
 local PAGE_CONTENT_WIDTH = PAGE_WIDTH - ns.Widgets.SCROLL_BAR_WIDTH -- the page itself; the scroll bar stands beside it
-local TITLE_HEIGHT, BAR_HEIGHT = 30, 40 -- the flat border's buttons' room at the top, the button bar under the page
+local BAR_HEIGHT = 40 -- the button bar under the page
 -- Over the list: the tabs as pictures from the game's Group Finder
 local TAB_ROW_HEIGHT = 37 -- the window's 3 of edge, then the tabs (34), nothing round them
 local LIST_TOP = TAB_ROW_HEIGHT
@@ -113,7 +113,6 @@ local shownSubjectByTab = {} -- what each tab's list was last about, to start at
 -- State.mapQuestId: a quest just chosen by hand, whose zone the map should turn to
 
 Log.PANEL_WIDTH = PANEL_WIDTH
-Log.TITLE_HEIGHT = TITLE_HEIGHT -- the room the flat border's buttons take at the top of the list's side
 State.searchText = ""
 
 ---A modified click that does something else than selecting: Shift (the game's chat-link click) puts the quest's
@@ -486,7 +485,6 @@ Style.TAB_AVAILABLE = TAB_AVAILABLE
 Style.TAB_DUNGEONS = TAB_DUNGEONS
 Style.TAB_LABELS = TAB_LABELS
 Style.TAB_QUESTS = TAB_QUESTS
-Style.TITLE_HEIGHT = TITLE_HEIGHT
 Style.TAB_ROW_HEIGHT = TAB_ROW_HEIGHT
 Style.LIST_TOP = LIST_TOP
 -- The tabs' marks, before their names: the quest log's ?, the ! of quests to pick up (the Dungeons tab's swirl is

@@ -36,9 +36,15 @@ wait(0.3)
 local absentCount = #addon.LogSettingsIntegrations.getAbsent()
 expect(absentCount > 0, "OneMoreQuest's own integrations with addons not enabled here")
 expect(addon.Integrations.getState(addon.Integrations.get("TomTom")) == "absent", "TomTom not enabled: absent")
+addon.LogState.detail:setScroll(addon.LogState.detail.maxScroll or 0) -- (the folder closes the page)
+wait(0.3)
 click(absentCount .. " addons not enabled")
 wait(0.3)
-for _ = 1, 4 do
+-- Down to Auctionator's, however long the page runs at its width
+for _ = 1, 12 do
+    if find("Its addon is not enabled.") and find("Auctionator") then
+        break
+    end
     wheel(absentCount .. " addons not enabled")
 end
 wait(0.3)
