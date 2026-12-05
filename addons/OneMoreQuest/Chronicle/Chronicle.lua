@@ -378,24 +378,57 @@ local CZECH_MONTHS_ALONE = {
 }
 local CZECH_SHORT_WEEKDAYS = { "Ne", "Po", "Út", "St", "Čt", "Pá", "So" }
 
----A date to show, in the addon's language: as Chronicle.formatDate in English; in Czech "%A %d %B" is
----"Úterý 17. listopadu", "%d %b" "17. 11.", "%B %Y" "Listopad 2026" and "%a" "Út". Not for keys: those stay as the
----game's date gives them.
----@return string text
-function Chronicle.formatShownDate(format, stamp)
-    if not (ns.Locale and ns.Locale.getLanguage() == "cs") then
-        return formatDate(format, stamp)
-    end
+-- Weekdays in Korean, from Sunday as "%w" counts them (short: "화"; in full with "요일": "화요일")
+local KOREAN_WEEKDAYS = { "일", "월", "화", "수", "목", "금", "토" }
+
+---@return string format The format with Czech names in place of the game's English ones
+local function rewriteCzechDate(format, stamp)
     local day = tonumber(formatDate("%d", stamp)) or 1
     local month = tonumber(formatDate("%m", stamp)) or 1
     local weekday = (tonumber(formatDate("%w", stamp)) or 0) + 1
     -- (a day with its month first, so a month left on its own after is the nominative one)
-    format = format
-        :gsub("%%d %%B", day .. ". " .. CZECH_MONTHS[month])
-        :gsub("%%d %%b", day .. ". " .. month .. ".")
-        :gsub("%%B", CZECH_MONTHS_ALONE[month])
-        :gsub("%%A", CZECH_WEEKDAYS[weekday])
-        :gsub("%%a", CZECH_SHORT_WEEKDAYS[weekday])
+    return (
+        format
+            :gsub("%%d %%B", day .. ". " .. CZECH_MONTHS[month])
+            :gsub("%%d %%b", day .. ". " .. month .. ".")
+            :gsub("%%B", CZECH_MONTHS_ALONE[month])
+            :gsub("%%A", CZECH_WEEKDAYS[weekday])
+            :gsub("%%a", CZECH_SHORT_WEEKDAYS[weekday])
+    )
+end
+
+---@return string format The format in Korean order and words: the year first, then the month, the day, the weekday
+local function rewriteKoreanDate(format, stamp)
+    local year = formatDate("%Y", stamp)
+    local day = tonumber(formatDate("%d", stamp)) or 1
+    local month = tonumber(formatDate("%m", stamp)) or 1
+    local weekday = KOREAN_WEEKDAYS[(tonumber(formatDate("%w", stamp)) or 0) + 1]
+    local monthDay = month .. "월 " .. day .. "일"
+    -- (the longest first, so a day, month and year are said in one go rather than piece by piece)
+    return (
+        format
+            :gsub("%%A %%d %%[bB]", monthDay .. " " .. weekday .. "요일")
+            :gsub("%%d %%[bB] %%Y", year .. "년 " .. monthDay)
+            :gsub("%%[bB] %%Y", year .. "년 " .. month .. "월")
+            :gsub("%%d %%[bB]", monthDay)
+            :gsub("%%A", weekday .. "요일")
+            :gsub("%%a", weekday)
+    )
+end
+
+-- [language] = how a date's format is said in it; English is as the game's date gives it
+local DATE_REWRITES = { cs = rewriteCzechDate, ko = rewriteKoreanDate }
+
+---A date to show, in the addon's language: as Chronicle.formatDate in English; in Czech "%A %d %B" is
+---"Úterý 17. listopadu", "%d %b" "17. 11.", "%B %Y" "Listopad 2026" and "%a" "Út"; in Korean "%A %d %B" is
+---"11월 17일 화요일", "%d %b %Y" "2026년 11월 17일", "%B %Y" "2026년 11월" and "%a" "화". Not for keys: those stay as
+---the game's date gives them.
+---@return string text
+function Chronicle.formatShownDate(format, stamp)
+    local rewrite = ns.Locale and DATE_REWRITES[ns.Locale.getLanguage()]
+    if rewrite then
+        format = rewrite(format, stamp)
+    end
     return formatDate(format, stamp)
 end
 

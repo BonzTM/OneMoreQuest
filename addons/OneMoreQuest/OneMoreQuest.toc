@@ -29,6 +29,11 @@ Locales\CzechLog.lua
 Locales\CzechChronicle.lua
 Locales\CzechSettings.lua
 Locales\CzechMap.lua
+Locales\Korean.lua
+Locales\KoreanLog.lua
+Locales\KoreanChronicle.lua
+Locales\KoreanSettings.lua
+Locales\KoreanMap.lua
 Quests\QuestText.lua
 Integrations\AzerothCesky.lua
 Integrations\WowfCZ.lua

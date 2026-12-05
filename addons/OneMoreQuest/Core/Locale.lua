@@ -9,21 +9,55 @@ local _, ns = ...
 -- are shown, not where they are written, so switching the language takes effect at the next drawing.
 --
 -- Counts: English has two forms and Czech three (1, 2 to 4, 5 and more), so a phrase with a count goes through
--- ns.Lp(count, "%d quest", "%d quests"); its Czech is a list of the three forms, kept under the English one.
+-- ns.Lp(count, "%d quest", "%d quests"); its Czech is a list of the three forms, kept under the English one. Korean
+-- has one form for every count: its translation is a single phrase.
+--
+-- Korean is spoken only on a Korean client (koKR): the game's own fonts there have Hangul, which Friz Quadrata and
+-- Morpheus on any other client lack (a Korean word would show as boxes).
 local Locale = {
-    -- Each language named in itself, as a player looking for theirs reads it
+    -- Each language named in itself, as a player looking for theirs reads it. A language with a client is offered
+    -- only on that client, where the game's fonts have its letters.
     LANGUAGES = {
         { value = "en", label = "English", note = "OneMoreQuest in English." },
         { value = "cs", label = "Čeština", note = "OneMoreQuest česky, slovy hráčů: questy, dropy, loot." },
+        { value = "ko", label = "한국어", note = "OneMoreQuest를 한국어로.", client = "koKR" },
     },
-    tables = { cs = {} }, -- [language] = { [English] = translation, or { one, few, many } for counts }
+    -- [language] = { [English] = translation, or { one, few, many } for a Czech count }
+    tables = { cs = {}, ko = {} },
     missing = {}, -- [English] = true: phrases shown in a language that has no translation for them (this session)
 }
 ns.Locale = Locale
 
----@return string language The language the addon speaks: "en" or "cs"
+local CLIENTS = {} -- [language] = the client it needs ("koKR"), for the languages that need one
+for _, language in ipairs(Locale.LANGUAGES) do
+    CLIENTS[language.value] = language.client
+end
+
+---@return boolean isOffered The language can be spoken on this client: any client, or the one it needs
+local function isOffered(language)
+    local client = CLIENTS[language]
+    return client == nil or (GetLocale and GetLocale()) == client
+end
+
+---@return string language The language the addon speaks: "en", "cs" or "ko". A language this client cannot draw
+---(Korean saved on a Korean client, then played on another) falls back to English.
 function Locale.getLanguage()
-    return ns.settings and ns.settings.language or "en"
+    local language = ns.settings and ns.settings.language or "en"
+    if CLIENTS[language] and not isOffered(language) then
+        return "en"
+    end
+    return language
+end
+
+---@return table[] languages The languages offered on this client, in the order of Locale.LANGUAGES
+function Locale.getLanguages()
+    local offered = {}
+    for _, language in ipairs(Locale.LANGUAGES) do
+        if isOffered(language.value) then
+            offered[#offered + 1] = language
+        end
+    end
+    return offered
 end
 
 ---Adds translations, from a Locales file: Locale.add("cs", { ["English"] = "Česky", ... }).
@@ -69,13 +103,15 @@ local function getCzechForm(count)
 end
 
 ---A phrase with a count, in the form its count takes: ns.Lp(3, "%d quest", "%d quests") is "3 quests", in Czech
----"3 questy". Further values fill in after the count.
+---"3 questy", in Korean "퀘스트 3개" (one form for every count). Further values fill in after the count.
 ---@return string text
 function ns.Lp(count, one, other, ...)
     local translation = find(one)
     local text
     if type(translation) == "table" then
         text = translation[getCzechForm(count)] or translation[#translation]
+    elseif type(translation) == "string" then
+        text = translation
     else
         text = count == 1 and one or other
     end

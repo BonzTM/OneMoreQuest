@@ -1255,7 +1255,7 @@ local function getLanguageDropdown()
         chooseSetting({ key = "language", value = value })
     end
     dropdown:SetupMenu(function(_, root)
-        for _, language in ipairs(ns.Locale.LANGUAGES) do
+        for _, language in ipairs(ns.Locale.getLanguages()) do
             ns.Widgets.setMenuEntryAlwaysLookAlike(
                 root:CreateRadio(formatLanguage(language), isSelected, select, language.value)
             )
@@ -1275,8 +1275,8 @@ local function addLanguageDropdown(y)
         label = "OneMoreQuest's own words",
         note = "Quests, places, people and items keep the names the game gives them.",
     }, rightSpace)
-    local chosen = ns.Locale.LANGUAGES[1]
-    for _, language in ipairs(ns.Locale.LANGUAGES) do
+    local chosen = ns.Locale.getLanguages()[1]
+    for _, language in ipairs(ns.Locale.getLanguages()) do
         if language.value == ns.settings.language then
             chosen = language
         end
@@ -1293,7 +1293,7 @@ local function addLanguageDropdown(y)
         dropdown:Show()
     else
         -- No dropdown in this client: the languages as tiles, as before
-        return addSettingChoice(top, { choiceKey = "language", label = "Language", choices = ns.Locale.LANGUAGES })
+        return addSettingChoice(top, { choiceKey = "language", label = "Language", choices = ns.Locale.getLanguages() })
     end
     y = math.max(y, top + 26)
     local noteHeight = State.detail:addText(

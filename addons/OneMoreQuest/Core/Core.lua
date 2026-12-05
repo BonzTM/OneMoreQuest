@@ -168,7 +168,9 @@ local DEFAULT_SETTINGS = {
     questsNotInGame = {}, -- [game build] = { [questId] = true }: quests the database knows that the game said it has not (false: a giver offered it since)
     hasAnsweredQuestie = false, -- the player answered whether to turn Questie off, so it is not asked again
     hasAnsweredMapUtils = false, -- the same for MapUtils' own quest givers and turn-ins
-    language = "en", -- the addon's own words: "en" or "cs" (the game has no Czech client; names from the game stay)
+    -- The addon's own words: "en", "cs" or "ko" (the game has no Czech client; names from the game stay). A Korean
+    -- client starts in Korean, the one language offered only there (Locale.LANGUAGES).
+    language = GetLocale and GetLocale() == "koKR" and "ko" or "en",
 }
 
 local REFRESH_EVENTS = {

@@ -50,7 +50,7 @@ Made for **WoW: Forever**.
 - Holiday and world event quests only while the event runs; dungeon, raid, PvP and repeatable quests in colours
   and marks of their own.
 - A warning as your log fills, with the quests worth dropping.
-- English and Czech (Settings, About, Language).
+- English and Czech (Settings, About, Language), and Korean on a Korean client.
 
 ## You'll need
 
