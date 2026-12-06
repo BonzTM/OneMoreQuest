@@ -233,6 +233,8 @@ test("a row that only repeats what the quest asks is nothing to count: the membe
     expectEqual(objectives[1].isWordsOnly, true, "the row is the quest's own words")
     local mira = ns.Party.getProgress(605, objectives, false)[1]
     expectEqual(mira.share, 1, "on it with nothing to count: ready to hand in, with no addon")
+    -- Said by its caller to be an event (an escort): the words give no word on whether she has done it
+    expectEqual(ns.Party.getProgress(605, objectives, true)[1].share, nil, "said to be an event: unknown for her")
     local lines = {}
     local tooltip = {
         AddLine = function(_, text)
