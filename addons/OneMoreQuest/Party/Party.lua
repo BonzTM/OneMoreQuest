@@ -106,12 +106,12 @@ local function normalize(text)
     return (text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower()
 end
 
--- The count of a row that is only words (QuestState's isWordsOnly): nothing asked, so nothing to wait for. Shared by
--- every member, to read.
+-- The count a row that is only words (QuestState's isWordsOnly) starts with: nothing asked, so nothing to wait for.
+-- What the game's lines or a member's addon say of the row still wins. Shared by every member, to read.
 local NOTHING_TO_COUNT = { fulfilled = 0, required = 0, isDone = true }
 
 ---Gives each member their class and a count per objective, unknown (false) until read; a row that is only words has
----nothing to count, for anyone.
+---nothing to count until someone says otherwise.
 ---@return table byName [normalized name] = member, to find a member by a tooltip line
 local function prepareMembers(members, objectives)
     local byName = {}
@@ -162,7 +162,7 @@ local function readGameCounts(questId, objectives, byName)
             current = member
         elseif current and text ~= "" then
             for index, objective in ipairs(objectives) do
-                if not objective.isWordsOnly and text:find(normalize(objective.label), 1, true) then
+                if text:find(normalize(objective.label), 1, true) then
                     current.counts[index] = readLineCount(line, text)
                 end
             end
@@ -177,13 +177,28 @@ local function applySharedCounts(members, objectives)
     for _, member in ipairs(members) do
         isAnyUnknown = isAnyUnknown or member.status.state == "unknown"
         for index, count in ipairs(member.sharedQuest and member.sharedQuest.objectives or {}) do
-            if index <= #objectives and not objectives[index].isWordsOnly then
+            if index <= #objectives then
                 member.counts[index] =
                     { fulfilled = count.fulfilled, required = count.required, isDone = count.isFinished }
             end
         end
     end
     return isAnyUnknown
+end
+
+---@return boolean isAwaited The quest's rows are only its words, and the player's own quest is not done: the words are
+---something still to bring about (a wait, an escort), as for a quest without rows. Whether a member has done it is
+---then not known from here. Once the player's own is done, a member on it has only the hand-in left.
+local function isAwaited(questId, objectives)
+    if #objectives == 0 then
+        return false
+    end
+    for _, objective in ipairs(objectives) do
+        if not objective.isWordsOnly then
+            return false
+        end
+    end
+    return not ns.QuestState.getQuest(questId).isComplete
 end
 
 ---Each party member's progress on a quest's objectives, read from the lines the game gives its own quest
@@ -199,6 +214,7 @@ function Party.getProgress(questId, objectives, hasEvent)
     if #members == 0 then
         return members
     end
+    hasEvent = hasEvent or isAwaited(questId, objectives)
     readGameCounts(questId, objectives, prepareMembers(members, objectives))
     local isAnyUnknown = applySharedCounts(members, objectives)
     if isAnyUnknown and ns.Comms then
@@ -240,16 +256,16 @@ function Party.getReadiness(member, hasEvent)
     if member.sharedQuest then
         return member.sharedQuest.isComplete and "ready" or "not yet"
     end
-    local counts = member.counts or {}
-    if #counts == 0 then
-        return hasEvent and "?" or "ready" -- a talk-to quest has nothing to do before the turn-in
-    end
-    local isKnown = true
-    for _, count in ipairs(counts) do
+    local isKnown, hasCount = true, false
+    for _, count in ipairs(member.counts or {}) do
         if count and not count.isDone then
             return "not yet"
         end
         isKnown = isKnown and count ~= false
+        hasCount = hasCount or count ~= NOTHING_TO_COUNT
+    end
+    if not hasCount then
+        return hasEvent and "?" or "ready" -- a talk-to quest has nothing to do before the turn-in
     end
     return isKnown and "ready" or "?"
 end
@@ -332,7 +348,7 @@ function Party.addMemberToTooltip(tooltip, member)
     for index, objective in ipairs(member.objectives or {}) do
         local count = member.counts and member.counts[index]
         local shade = count and count.isDone and 0.6 or 1
-        if not objective.isWordsOnly then -- (a row with nothing to count has no count to show)
+        if count ~= NOTHING_TO_COUNT then -- (a row with nothing to count has no count to show)
             tooltip:AddDoubleLine(
                 (objective.shownLabel or objective.label),
                 Party.formatCount(count),
@@ -372,7 +388,7 @@ function Party.addProgressToTooltip(tooltip, questId, objectives)
                 local countText = count and (count.fulfilled .. "/" .. count.required .. " ")
                     or "?/" .. objective.required .. " "
                 local shade = count and count.isDone and 0.6 or 1
-                if not objective.isWordsOnly then
+                if count ~= NOTHING_TO_COUNT then
                     local label = objective.shownLabel or objective.label
                     tooltip:AddLine("  - " .. countText .. label, shade, shade, shade)
                 end
