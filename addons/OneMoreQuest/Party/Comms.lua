@@ -247,11 +247,17 @@ end
 ---------------------------------------------------------------------------------------------------------------
 -- What the group has
 
----Keeps a member's counts for a quest.
+---Keeps a member's counts for a quest. A message that does not say whether the whole quest is done (Questie's, of a
+---quest without objectives) leaves what was last said of it: a member running both addons sends both, in any order,
+---and the one that says less must not unsay the other.
 ---@param source string "OneMoreQuest" or "Questie": whose message brought them
 function Comms.setRemoteQuest(player, questId, quest, source)
     player = normalizeName(player)
     remoteQuests[player] = remoteQuests[player] or {}
+    local kept = remoteQuests[player][questId]
+    if quest.isComplete == nil and kept then
+        quest.isComplete = kept.isComplete
+    end
     quest.time, quest.source = GetTime and GetTime() or 0, source
     remoteQuests[player][questId] = quest
     if ns.queueRefresh then

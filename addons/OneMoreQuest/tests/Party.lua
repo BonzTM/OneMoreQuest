@@ -713,6 +713,37 @@ test("beside Questie itself the bridge reads its players' counts and sends nothi
     removeGroup()
 end)
 
+test("a member running both addons: Questie's silence on a quest keeps what their OneMoreQuest said of it", function()
+    local ns, state = createAddon()
+    installGroup(state)
+    setQuest(state, 302, false, {}) -- an escort: nothing to count, and the player's own not done
+    state.partyMembers.party1.questIds = { [302] = true }
+    local silent = { ver = "12.18.0", msgVer = 5, msgId = 1, quest = { id = 302, objectives = {} } }
+    local function hearQuestie()
+        receive(ns, "questie", ns.QuestieBridge.serialize(silent), "Mira Dawnfield")
+    end
+    local function getShare()
+        return ns.Party.getProgress(302, {}, true)[1].share
+    end
+    -- Her OneMoreQuest says done, then her Questie says nothing of it
+    receive(ns, "OneMoreQuest", "1|U|302::1", "Mira Dawnfield")
+    hearQuestie()
+    expectEqual(ns.Comms.getRemoteQuest("Mira Dawnfield", 302).isComplete, true, "still done")
+    expectEqual(getShare(), 1, "ready, not unknown")
+    -- The other way round: her Questie first (unknown), then her OneMoreQuest, then her Questie again
+    receive(ns, "OneMoreQuest", "1|R|302", "Mira Dawnfield")
+    hearQuestie()
+    expectEqual(getShare(), nil, "Questie alone tells nothing of an escort")
+    receive(ns, "OneMoreQuest", "1|U|302::0", "Mira Dawnfield")
+    hearQuestie()
+    expectEqual(getShare(), 0, "not yet, as her OneMoreQuest said")
+    receive(ns, "OneMoreQuest", "1|U|302::1", "Mira Dawnfield")
+    hearQuestie()
+    expectEqual(getShare(), 1, "and done once it says so")
+    ns.QuestieBridge.reset()
+    removeGroup()
+end)
+
 test("a party member's reason is read in this player's own language, quest titles included", function()
     local ns = createAddon()
     ns.Locale.setLanguage("cs")
