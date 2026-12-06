@@ -244,6 +244,15 @@ test("a row that only repeats what the quest asks is nothing to count: the membe
     }
     ns.Party.addMemberToTooltip(tooltip, mira)
     expectEqual(table.concat(lines, "|"):find("Wait for the envoy", 1, true), nil, "no count line for the words")
+    -- The player's own quest not done yet: the words are still to bring about (a wait), so whether she has is unknown
+    state.questLog[605].isComplete = false
+    expectEqual(ns.Party.getProgress(605, objectives, false)[1].share, nil, "a wait not over here: unknown for her")
+    -- What her addon says of that row is kept, not thrown away
+    receive(ns, "OneMoreQuest", "1|U|605:0/1:0", "Mira Dawnfield")
+    expectEqual(ns.Party.getProgress(605, objectives, false)[1].share, 0, "her addon says not yet")
+    receive(ns, "OneMoreQuest", "1|U|605:1/1:1", "Mira Dawnfield")
+    expectEqual(ns.Party.getProgress(605, objectives, false)[1].share, 1, "and then done")
+    receive(ns, "OneMoreQuest", "1|R|605", "Mira Dawnfield")
     -- A real objective keeps its count, unknown until told
     setQuest(state, 301, false, { killObjective(3, 12) })
     state.partyMembers.party1.questIds[301] = true
