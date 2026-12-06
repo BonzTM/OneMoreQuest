@@ -269,8 +269,9 @@ function Comms.removeRemoteQuest(player, questId)
     end
 end
 
----@return { objectives: { fulfilled: number, required: number, isFinished: boolean }[], isComplete: boolean, time: number, source: string }? quest
----A member's counts for a quest, as their addon last sent them; nil when none came
+---@return { objectives: { fulfilled: number, required: number, isFinished: boolean }[], isComplete: boolean?, time: number, source: string }? quest
+---A member's counts for a quest, as their addon last sent them; nil when none came. isComplete is nil when their
+---addon did not say (Questie, of a quest without objectives)
 function Comms.getRemoteQuest(player, questId)
     local quests = remoteQuests[normalizeName(player)]
     return quests and quests[questId] or nil

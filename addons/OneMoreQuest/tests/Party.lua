@@ -208,6 +208,11 @@ test("a member on a quest with nothing to count is ready or not yet", function()
         "not yet",
         "their addon says not yet"
     )
+    -- Questie says nothing of a quest without objectives: as with no addon at all
+    local untold = { objectives = {} }
+    expectEqual(ns.Party.getReadiness(member({}, untold), false), "ready", "a letter to deliver: ready to hand in")
+    expectEqual(ns.Party.getReadiness(member({}, untold), true), "?", "an escort Questie tells nothing of")
+    expectEqual(ns.Party.getShare(member({}, untold), false), 1, "and the face's ring is full")
     expectEqual(
         ns.Party.getReadiness(member({ { fulfilled = 7, required = 7, isDone = true } }), false),
         "ready",
@@ -246,6 +251,10 @@ test("a row that only repeats what the quest asks is nothing to count: the membe
     }
     ns.Party.addMemberToTooltip(tooltip, mira)
     expectEqual(table.concat(lines, "|"):find("Wait for the envoy", 1, true), nil, "no count line for the words")
+    -- Her Questie's message has nothing for that row either: still ready
+    local packet = { ver = "12.18.0", msgVer = 5, msgId = 1, quest = { id = 605, objectives = {} } }
+    receive(ns, "questie", ns.QuestieBridge.serialize(packet), "Mira Dawnfield")
+    expectEqual(ns.Party.getProgress(605, objectives, false)[1].share, 1, "nor does her Questie's silence change it")
     -- The player's own quest not done yet: the words are still to bring about (a wait), so whether she has is unknown
     state.questLog[605].isComplete = false
     expectEqual(ns.Party.getProgress(605, objectives, false)[1].share, nil, "a wait not over here: unknown for her")
@@ -261,6 +270,7 @@ test("a row that only repeats what the quest asks is nothing to count: the membe
     local kills = ns.QuestState.getQuest(301).objectives
     expectEqual(kills[1].isWordsOnly, false, "a count is not words")
     expectEqual(ns.Party.getProgress(301, kills, false)[1].share, nil, "unknown without a word from anyone")
+    ns.QuestieBridge.reset()
     removeGroup()
 end)
 
@@ -651,14 +661,55 @@ test("broken Questie messages switch the bridge off, and this addon's own channe
         9,
         "our own messages still read"
     )
-    -- Questie itself running here talks for itself
-    ns.QuestieBridge.reset()
+    removeGroup()
+end)
+
+test("beside Questie itself the bridge reads its players' counts and sends nothing", function()
+    local ns, state = createAddon()
+    local sent = installGroup(state)
+    setQuest(state, 301, false, { killObjective(3, 12), itemObjective(1, 4) })
+    state.partyMembers.party1.questIds = { [301] = true }
     C_AddOns = {
         IsAddOnLoaded = function(name)
             return name == "Questie"
         end,
     }
-    expectEqual(ns.QuestieBridge.isWorking(), false, "the bridge stays out of Questie's way")
+    local function receiveUpdate(objectives)
+        local quest = { id = 301, objectives = objectives }
+        local packet = { ver = "12.18.0", msgVer = 5, msgId = 1, quest = quest }
+        receive(ns, "questie", ns.QuestieBridge.serialize(packet), "Mira Dawnfield")
+    end
+    -- Mira's Questie tells the group her counts: this player's Questie hears them, and so does OneMoreQuest
+    receiveUpdate({ { id = 5001, typ = "m", ful = 7, req = 12 }, { id = 7001, typ = "i", ful = 2, req = 4 } })
+    local mira = ns.Party.getProgress(301, ns.QuestState.getQuest(301).objectives)[1]
+    expectEqual(mira.counts[1] and mira.counts[1].fulfilled, 7, "her kills, from her Questie")
+    -- She finishes the quest: every objective done, as her Questie says it, not a question mark each
+    receiveUpdate({
+        { id = 5001, typ = "m", ful = 12, req = 12, fin = true },
+        { id = 7001, typ = "i", ful = 4, req = 4, fin = true },
+    })
+    mira = ns.Party.getProgress(301, ns.QuestState.getQuest(301).objectives)[1]
+    expectEqual(mira.counts[1] and mira.counts[1].isDone, true, "her kills done")
+    expectEqual(mira.counts[2] and mira.counts[2].isDone, true, "her fangs done")
+    expectEqual(mira.share, 1, "ready to hand in")
+    -- Asked for the log, and with a change of its own to tell: Questie here answers and tells, not the bridge
+    receive(ns, "questie", ns.QuestieBridge.serialize({ ver = "12.18.0", msgVer = 5, msgId = 11 }), "Mira Dawnfield")
+    ns.QuestieBridge.sendQuest(301, "PARTY")
+    ns.QuestieBridge.sendLog("PARTY")
+    local questies = 0
+    for _, message in ipairs(sent) do
+        questies = questies + (message.prefix == "questie" and 1 or 0)
+    end
+    expectEqual(questies, 0, "not a word on Questie's channel")
+    -- A quest with nothing to count, only to hand in: her Questie's message has no objectives and no word on the whole
+    setQuest(state, 302, false, {})
+    state.partyMembers.party1.questIds[302] = true
+    local delivery = { ver = "12.18.0", msgVer = 5, msgId = 1, quest = { id = 302, objectives = {} } }
+    receive(ns, "questie", ns.QuestieBridge.serialize(delivery), "Mira Dawnfield")
+    expectEqual(ns.Comms.getRemoteQuest("Mira Dawnfield", 302).isComplete, nil, "not told to be done or not")
+    mira = ns.Party.getProgress(302, {}, false)[1]
+    expectEqual(mira.share, 1, "nothing to do before the hand-in: ready")
+    ns.QuestieBridge.reset()
     removeGroup()
 end)
 

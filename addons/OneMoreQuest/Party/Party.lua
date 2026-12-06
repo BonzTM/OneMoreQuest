@@ -249,12 +249,14 @@ function Party.getShare(member, hasEvent)
 end
 
 ---Whether a member on the quest is ready to hand it in, for quests whose party row is a single one (nothing to
----count, or the player's own part done): from their addon's counts, else from the game's lines.
+---count, or the player's own part done): from their addon's word on the whole quest when it gave one (Questie's
+---messages give none for a quest without objectives), else from the game's lines.
 ---@param hasEvent boolean The quest's goal is an event (an escort, a place to explore) rather than nothing at all
 ---@return string word "ready", "not yet" or "?"
 function Party.getReadiness(member, hasEvent)
-    if member.sharedQuest then
-        return member.sharedQuest.isComplete and "ready" or "not yet"
+    local sharedQuest = member.sharedQuest
+    if sharedQuest and sharedQuest.isComplete ~= nil then
+        return sharedQuest.isComplete and "ready" or "not yet"
     end
     local isKnown, hasCount = true, false
     for _, count in ipairs(member.counts or {}) do
