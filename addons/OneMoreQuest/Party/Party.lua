@@ -152,6 +152,51 @@ local function readLineCount(line, text)
     return { fulfilled = fulfilled, required = required, isDone = fulfilled >= required }
 end
 
+---@return boolean isWholeQuestRow The row speaks of the member's whole quest, done: the game's "ready for turn-in"
+---words, or a row it marks completed that carries no count. Once a member has done every objective, the game gives
+---this one row in place of the objectives' own, so none of them has a count to read.
+local function isWholeQuestRow(line, text)
+    if text:find("%d+%s*/%s*%d+") then
+        return false
+    end
+    local isCompleted = line.completed
+    if issecretvalue and issecretvalue(isCompleted) then
+        return false
+    end
+    if isCompleted == true then
+        return true
+    end
+    local readyWords = QUEST_PROGRESS_TOOLTIP_QUEST_READY_FOR_TURN_IN
+    return type(readyWords) == "string" and readyWords ~= "" and text:find(normalize(readyWords), 1, true) ~= nil
+end
+
+---Reads one of a member's rows: an objective's count, matched by its words, or the word that the whole quest is done.
+local function readMemberRow(member, line, text, objectives)
+    local isObjectiveRow = false
+    for index, objective in ipairs(objectives) do
+        if text:find(normalize(objective.label), 1, true) then
+            member.counts[index] = readLineCount(line, text)
+            isObjectiveRow = true
+        end
+    end
+    member.hasObjectiveRow = member.hasObjectiveRow or isObjectiveRow
+    member.hasWholeQuestRow = member.hasWholeQuestRow or (not isObjectiveRow and isWholeQuestRow(line, text))
+end
+
+---A member whose only row was for the whole quest has done every objective, as the player's own quest asks it. With
+---a row for an objective beside it, the row is taken for an objective this client words differently: nothing is said.
+local function markFinishedMembers(byName, objectives)
+    for _, member in pairs(byName) do
+        if member.hasWholeQuestRow and not member.hasObjectiveRow then
+            for index, objective in ipairs(objectives) do
+                local required = math.max(objective.required or 0, 1)
+                member.counts[index] = member.counts[index]
+                    or { fulfilled = required, required = required, isDone = true }
+            end
+        end
+    end
+end
+
 ---Reads the game's lines into the members' counts: a member's name, then their objectives, matched by words.
 local function readGameCounts(questId, objectives, byName)
     local current
@@ -161,13 +206,10 @@ local function readGameCounts(questId, objectives, byName)
         if member then
             current = member
         elseif current and text ~= "" then
-            for index, objective in ipairs(objectives) do
-                if text:find(normalize(objective.label), 1, true) then
-                    current.counts[index] = readLineCount(line, text)
-                end
-            end
+            readMemberRow(current, line, text, objectives)
         end
     end
+    markFinishedMembers(byName, objectives)
 end
 
 ---Exact counts sent by a member's addon win over the game's lines, which may be withheld or out of date.

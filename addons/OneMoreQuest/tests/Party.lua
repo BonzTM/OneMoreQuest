@@ -54,6 +54,42 @@ test("each party member's counts are read from the game's party progress, by obj
     C_TooltipInfo = nil
 end)
 
+test("a member who has done every objective gets one row for the whole quest: each count reads done", function()
+    local ns, state = createAddon()
+    setQuest(state, 301, false, { killObjective(0, 12), itemObjective(1, 4) })
+    state.partyMembers.party1 = { name = "Mira Dawnfield", questIds = { [301] = true } }
+    state.partyMembers.party2 = { name = "Tor", questIds = { [301] = true } }
+    QUEST_PROGRESS_TOOLTIP_QUEST_READY_FOR_TURN_IN = "Ready for turn-in"
+    local lines = {
+        { leftText = "Mira Dawnfield" },
+        { leftText = " - Finished", completed = true }, -- marked by the game, whatever its words
+        { leftText = "Tor" },
+        { leftText = " - Ready for turn-in" }, -- or known by the game's own words for it
+    }
+    C_TooltipInfo = {
+        GetQuestPartyProgress = function()
+            return { lines = lines }
+        end,
+    }
+    local objectives = ns.QuestState.getQuest(301).objectives
+    local members = ns.Party.getProgress(301, objectives)
+    local mira, tor = members[1], members[2]
+    expectEqual(mira.counts[1].fulfilled, 12, "every bandit, as the quest asks")
+    expectEqual(mira.counts[2].isDone, true, "and every fang")
+    expectEqual(mira.share, 1, "Mira is ready, not unknown")
+    expectEqual(tor.share, 1, "Tor too, by the game's words")
+    -- A row that says neither leaves the counts unknown: "On quest" is not "done"
+    lines[2] = { leftText = " - On quest" }
+    expectEqual(ns.Party.getProgress(301, objectives)[1].share, nil, "on the quest, how far unknown")
+    -- Beside an objective's own row, a completed row is one more objective, worded otherwise: not the whole quest
+    lines[2] = { leftText = " - 4/12 Roadside Bandit slain" }
+    lines[3], lines[4], lines[5] = { leftText = " - Finished", completed = true }, lines[3], lines[4]
+    mira = ns.Party.getProgress(301, objectives)[1]
+    expectEqual(mira.counts[1].fulfilled, 4, "her own count stays")
+    expectEqual(mira.counts[2], false, "the fangs stay unknown")
+    C_TooltipInfo, QUEST_PROGRESS_TOOLTIP_QUEST_READY_FOR_TURN_IN = nil, nil
+end)
+
 test("a quest's row offers to share it only when a party member could take it", function()
     local ns, state = createAddon()
     setQuest(state, 301, false, { killObjective(0, 12) })
