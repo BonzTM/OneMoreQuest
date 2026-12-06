@@ -300,7 +300,7 @@ function Model.getStructureKey(extraQuestId)
     local numbers = ns.QuestState.getWatchNumbers()
     -- (the quests the maps show: the tracked ones and those ready to hand in, an untracked one's "?" coming with it)
     local questIds = ns.QuestState.getShownOnMapQuestIds()
-    if extraQuestId and not numbers[extraQuestId] and ns.QuestState.isInLog(extraQuestId) then
+    if ns.QuestState.isShownOnMapForFocusOnly(extraQuestId) then
         questIds[#questIds + 1] = extraQuestId
     end
     local parts = {}
@@ -395,6 +395,7 @@ local TRACKER_ORDERS = {
 ---@field isCategory boolean A category such as cooking, not a zone: `zoneId` is the category's (negative) number
 ---@field hasTurnIn boolean A quest here is ready to hand in
 ---@field isCollapsed boolean
+---@field isOneList boolean? Every tracked quest in one list, the zones left out (joinGroups): no heading, never folded
 ---@field entries TrackerEntry[]
 
 ---The zone the game's own quest log puts a quest under: the one it is filed under in the database, mostly
@@ -510,6 +511,30 @@ local function isGroupCollapsed(group, collapsedZones, activeQuestId, isExpanded
     return not (isExpandedByDefault or group.isCurrent or group.hasTurnIn or hasActiveQuest)
 end
 
+---The tracker without its zones (settings.shouldGroupTrackerByZone off): every quest of the groups in one list, in
+---the order chosen. Each entry keeps whether its zone is where the player is (isHere), for the "Here" filter.
+---@return TrackerGroup[] groups The one list alone; none without a quest
+local function joinGroups(groups, isEntryBefore)
+    local list = {
+        zoneId = 0,
+        zoneName = ns.L("Quests"),
+        isCurrent = true,
+        isCategory = false,
+        hasTurnIn = false,
+        isOneList = true,
+        entries = {},
+    }
+    for _, group in ipairs(groups) do
+        list.hasTurnIn = list.hasTurnIn or group.hasTurnIn
+        for _, entry in ipairs(group.entries) do
+            entry.isHere = group.isCurrent
+            list.entries[#list.entries + 1] = entry
+        end
+    end
+    table.sort(list.entries, isEntryBefore)
+    return #list.entries > 0 and { list } or {}
+end
+
 ---@param activeQuestId number? The quest the player picked as active; nil or an untracked one means none
 ---@param options { questIds: number[]?, collapsedZones: table?, isExpandedByDefault: boolean? }? Defaults: the
 ---tracked quests, the tracker's collapsed zones, other zones collapsed
@@ -552,13 +577,17 @@ function Model.compose(activeQuestId, options)
         table.sort(group.entries, isEntryBefore)
     end
     table.sort(groups, isGroupBefore)
+    if not options.questIds and ns.settings.shouldGroupTrackerByZone == false then
+        groups = joinGroups(groups, isEntryBefore)
+    end
 
     -- The active quest is only ever the one the player picked; with no pick, none is
     if not isPresent[activeQuestId] then
         activeQuestId = nil
     end
     for _, group in ipairs(groups) do
-        group.isCollapsed = isGroupCollapsed(group, collapsedZones, activeQuestId, options.isExpandedByDefault)
+        group.isCollapsed = not group.isOneList
+            and isGroupCollapsed(group, collapsedZones, activeQuestId, options.isExpandedByDefault)
     end
 
     return { groups = groups, activeQuestId = activeQuestId, questCount = #questIds }

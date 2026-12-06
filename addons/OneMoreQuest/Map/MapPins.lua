@@ -288,6 +288,19 @@ local function silenceTemplates(templates)
     end
 end
 
+---Shows again the game's markers of these kinds that were made invisible.
+local function giveBackTemplates(templates)
+    for _, template in ipairs(templates) do
+        for pin in WorldMapFrame:EnumeratePinsByTemplate(template) do
+            if silencedPins[pin] then
+                pin:SetAlpha(1)
+                pin:Show()
+                silencedPins[pin] = nil
+            end
+        end
+    end
+end
+
 local function shouldHideBuiltIn()
     return ns.settings.shouldShowMapPins and ns.settings.shouldHideBuiltInMapPins
 end
@@ -303,7 +316,8 @@ function MapPins.applyGameFilter(isSwitching)
     if not (GetCVar and SetCVar) then
         return
     end
-    local isOurs = ns.settings.shouldShowMapPins == true
+    -- (ours: this addon's marks stand for the log's quests; left to the game's markers, the game must draw them)
+    local isOurs = ns.settings.shouldShowMapPins == true and ns.QuestState.areLogQuestsMarked()
     local wasOurs = ns.settings.gameFilterSetFor
     ns.settings.gameFilterSetFor = isOurs
     if not isOurs then
@@ -350,22 +364,17 @@ function MapPins.hideBuiltIn()
         end
         return
     end
-    pcall(silenceTemplates, BUILT_IN_QUEST_TEMPLATES)
+    -- A kind this addon is not drawing (the log's quests left to the game's markers; the quest givers not known
+    -- yet, or switched off) stays the game's: its markers hidden before are given back
+    if ns.QuestState.areLogQuestsMarked() then
+        pcall(silenceTemplates, BUILT_IN_QUEST_TEMPLATES)
+    else
+        pcall(giveBackTemplates, BUILT_IN_QUEST_TEMPLATES)
+    end
     if ns.Availability.isShownOnMap() and ns.Availability.isReady() then
         pcall(silenceTemplates, BUILT_IN_GIVER_TEMPLATES)
     else
-        -- This addon is not drawing quest givers, so the game's own stay visible
-        pcall(function()
-            for _, template in ipairs(BUILT_IN_GIVER_TEMPLATES) do
-                for pin in WorldMapFrame:EnumeratePinsByTemplate(template) do
-                    if silencedPins[pin] then
-                        pin:SetAlpha(1)
-                        pin:Show()
-                        silencedPins[pin] = nil
-                    end
-                end
-            end
-        end)
+        pcall(giveBackTemplates, BUILT_IN_GIVER_TEMPLATES)
     end
 end
 
@@ -509,7 +518,7 @@ local function shouldSilenceTemplate(template)
     if isGiverTemplate[template] then
         return ns.Availability.isShownOnMap() and ns.Availability.isReady()
     end
-    return true
+    return ns.QuestState.areLogQuestsMarked()
 end
 
 ---The game put down a marker of one of its kinds that this addon draws itself: that kind's new markers are hidden,

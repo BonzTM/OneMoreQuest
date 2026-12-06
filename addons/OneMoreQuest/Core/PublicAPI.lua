@@ -310,7 +310,7 @@ end
 
 -- Doing ---------------------------------------------------------------------------------------------------------------
 
----Opens a quest's page, as a click on it in the tracker does: in the quest window beside the map (alone in a fight),
+---Opens a quest's page, as a click on it in the tracker does: in the quest window beside the map (alone in a fight, or where the player chose the quest log by itself),
 ---in the log when the player has it, else on the Available tab of where it starts.
 ---@return boolean isOpened
 function PublicAPI.openQuest(questId)
@@ -350,7 +350,7 @@ function PublicAPI.showQuestOnMap(questId)
     if InCombatLockdown and InCombatLockdown() and not (WorldMapFrame and WorldMapFrame:IsShown()) then
         return false
     end
-    ns.MapDock.open()
+    ns.MapDock.openMap()
     ns.MapDock.showQuest(entry)
     return WorldMapFrame ~= nil and WorldMapFrame:IsShown() == true
 end

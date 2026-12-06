@@ -94,3 +94,17 @@ for _, box in ipairs(diagram and diagram.boxes or {}) do
 end
 expect(diagram and #diagram.boxes > 0 and not isTwice, "every quest of the runs once")
 saveScene("uldaman-diagram", { only = { "OneMoreQuestDiagram" } })
+
+-- A quest done outside that only leads into the dungeon's chain is marked as the dungeon's (a player's report: the
+-- lead-in in the zone had the plain quest's colour)
+local dungeonSetting = addon.MapMarks.ICON_SETTINGS.dungeon
+local savedColour = addon.settings[dungeonSetting]
+addon.settings[dungeonSetting] = "purple"
+local BADLANDS_REAGENT_RUN = 2258 -- before Uldaman Reagent Run
+local _, isLeadIn = addon.Availability.getQuestDungeon(BADLANDS_REAGENT_RUN)
+expect(isLeadIn, "the Badlands Reagent Run leads into Uldaman's chain")
+expect(
+    addon.MapMarks.getQuestIconColour(BADLANDS_REAGENT_RUN) == "purple",
+    "and has the dungeon quests' colour (" .. tostring(addon.MapMarks.getQuestIconColour(BADLANDS_REAGENT_RUN)) .. ")"
+)
+addon.settings[dungeonSetting] = savedColour

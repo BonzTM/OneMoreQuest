@@ -19,6 +19,7 @@ TrackerLook.COLORS = {
     green = { 0.49, 0.88, 0.49 },
     amber = { 1, 0.69, 0.25 },
     red = { 1, 0.3, 0.25 },
+    blue = { 0.3, 0.68, 1 }, -- the game's quest areas' blue
 }
 
 -- The fonts offered: the game's own (whatever font it has, another addon's too), its four, and the two shipped

@@ -293,6 +293,33 @@ test("the band's sort menu switches the spoiler preset", function()
     menu.restore()
 end)
 
+test("the game's own quest lines on a creature's tooltip are left out where OneMoreQuest's stand in", function()
+    local ns, state = createWith(nil)
+    addProfitData()
+    setQuest(state, 301, false, { killObjective(2, 12), itemObjective(1, 4) })
+    local savedEnum = Enum.TooltipDataType
+    Enum.TooltipDataType = { Unit = 2, Item = 0 }
+    local function fill(npcId, dataType)
+        local guid = npcId and ("Creature-0-4372-1-15-" .. npcId .. "-00002B3C1D") or nil
+        rawset(GameTooltip, "processingInfo", { tooltipData = { type = dataType or 2, guid = guid } })
+        return ns.UnitTooltip.leaveOutGameLine(GameTooltip)
+    end
+    expectEqual(fill(5001), true, "a creature the quest asks for: ours say it, the game's lines are left out")
+    expectEqual(ns.UnitTooltip.compose(5001)[1].lines[1].text:find("^2/12 ") ~= nil, true, "the count comes first")
+    expectEqual(fill(9999), false, "a creature worth nothing to the quests keeps whatever the game says")
+    expectEqual(fill(5001, 0), false, "another kind of tooltip (an item's, a quest's) keeps its lines")
+    expectEqual(fill(nil), false, "no creature told (a secret one in a fight): the game's lines stay")
+    ns.settings.shouldShowUnitQuests = false
+    expectEqual(fill(5001), false, "ours switched off: the game's lines stay")
+    ns.settings.shouldShowUnitQuests = true
+    ns.Spoilers.setPreset("purist")
+    expectEqual(fill(5001), false, "ours held back by the spoiler choices: the game's lines stay")
+    expectEqual(ns.UnitTooltip.leaveOutGameLine({}), false, "another addon's tooltip is left alone")
+    rawset(GameTooltip, "processingInfo", nil)
+    Enum.TooltipDataType = savedEnum
+    removeProfitData()
+end)
+
 test("a creature's tooltip and nameplate follow the creatures' choice", function()
     local ns, state = createWith(nil)
     addProfitData()

@@ -501,6 +501,23 @@ SettingsPage.SECTIONS = {
                             },
                         },
                     },
+                    {
+                        choiceKey = "logKeyOpens",
+                        label = "The quest log key opens",
+                        note = "What the quest log's key brings up.",
+                        choices = {
+                            {
+                                value = "map",
+                                label = "The map and the quest log",
+                                note = "As the game's own: the map, with the quest log beside it.",
+                            },
+                            {
+                                value = "alone",
+                                label = "The quest log by itself",
+                                note = "The quest window alone, without the map; drag it by its title to where you want it. The map's key still opens the map with the quest log beside it.",
+                            },
+                        },
+                    },
                     sizeOption(
                         "windowScale",
                         "Size",
@@ -549,6 +566,11 @@ SettingsPage.SECTIONS = {
                 title = "What it shows",
                 options = {
                     {
+                        key = "shouldGroupTrackerByZone",
+                        label = "Group by zone",
+                        note = "Each zone under its own heading, the zones you are not in folded. Off: every quest you track in one list, in the order chosen below.",
+                    },
+                    {
                         choiceKey = "trackerOrder",
                         label = "Order in a zone",
                         choices = {
@@ -582,6 +604,11 @@ SettingsPage.SECTIONS = {
                         needs = "questLogOrTracker",
                     },
                     {
+                        key = "shouldMarkQuestsHere",
+                        label = "Mark the quests whose area you stand in",
+                        note = "A blue bar at the left of the quest, while you stand where the game says its objectives are.",
+                    },
+                    {
                         key = "shouldFlashProgress",
                         label = "Light up a quest when it moves on",
                         note = "Gold for progress, green when it is ready to hand in.",
@@ -595,6 +622,12 @@ SettingsPage.SECTIONS = {
                         key = "shouldFocusAccepted",
                         label = "Focus quests you accept",
                         note = "The game puts a quest you accept into focus. Off: the quest you were on stays in focus.",
+                        needs = false,
+                    },
+                    {
+                        key = "shouldFocusNearestNext",
+                        label = "Focus the nearest quest when one is done",
+                        note = "When you hand in the quest in focus, the nearest quest you track takes the focus.",
                         needs = false,
                     },
                     {
@@ -744,6 +777,23 @@ SettingsPage.SECTIONS = {
             {
                 title = "Marks",
                 options = {
+                    {
+                        -- Whose marks stand for the quests of the log; the quests to pick up are ours either way
+                        choiceKey = "logQuestMarks",
+                        label = "Quests in your log",
+                        choices = {
+                            {
+                                value = "ours",
+                                label = "OneMoreQuest's marks",
+                                note = "Numbered marks, areas and spawn markers for the quests you track.",
+                            },
+                            {
+                                value = "game",
+                                label = "The game's markers",
+                                note = "The game's own markers and areas for your quests, on the map and the minimap. OneMoreQuest still marks the quests to pick up.",
+                            },
+                        },
+                    },
                     {
                         key = "shouldShowAvailableOnMap",
                         label = "Show quests you can pick up",

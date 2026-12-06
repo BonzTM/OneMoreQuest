@@ -33,6 +33,11 @@ click("Hearts of Zeal")
 wait(0.3)
 expectText("Hover a face", "the quest page shows the party's faces, with the hint to hover them")
 expectText("2 of 2 on it", "the Party part says how many have the quest")
+-- (the Party part is under the fold since the page says what the quest asks: scrolled to before it is clicked)
+for _ = 1, 6 do
+    wheel("OneMoreQuestLogDetail", -1)
+end
+wait(0.3)
 click("Party")
 wait(0.3)
 expectNoText("Hover a face", "folded, the faces are gone")

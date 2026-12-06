@@ -56,7 +56,7 @@ local Integrations = ns.Integrations
 local Clean = Integrations.Clean
 local isStarted = {} -- [provider] = true once started (QuestText.start)
 local hasStarted = false -- the translation addons were started at login (QuestText.start)
-local describeStatus -- (below: what the About page says of a translation addon now)
+local describeStatus -- (below: what its row in the settings says of a translation addon now)
 local startLate -- (below: starts one that came into play after login)
 
 local VOICE_STATES = { idle = true, playing = true, paused = true, queued = true }
@@ -479,7 +479,7 @@ local function isProviderOn(provider)
     return isTextOn or isVoiceOn
 end
 
----@return string status What the About page says of a translation addon now: whether it is used, and why not
+---@return string status What its row in the settings says of a translation addon now: whether it is used, and why not
 function describeStatus(provider)
     if not QuestText.isForLanguage(provider) then
         return ns.L("Used while OneMoreQuest is in %s.", getLanguageName(provider.language) or provider.language)

@@ -2149,6 +2149,7 @@ local function getBand(thresholds, value)
 end
 
 ---@param isFirst boolean? The index has just been built: where the character stands is only noted
+---@return boolean hasChanged Some quest's answer was forgotten for it: the lists are to be drawn again
 settleCharacterChanges = function(isFirst)
     if not index then
         if isReputationStale or isSkillStale or isSpellStale then
@@ -2156,7 +2157,7 @@ settleCharacterChanges = function(isFirst)
             eligibility = {} -- (no index yet to say which quests ask for what)
             changeCount = changeCount + 1
         end
-        return
+        return false -- (the lists are drawn once the index is there)
     end
     local hasChanged = false
     local function forget(questIds)
@@ -2199,10 +2200,12 @@ settleCharacterChanges = function(isFirst)
             end
         end
     end
-    if hasChanged and not isFirst then
+    local isForgotten = hasChanged and not isFirst
+    if isForgotten then
         cache = {}
         changeCount = changeCount + 1
     end
+    return isForgotten
 end
 
 -- Who can pick up what is worked out for every quest of the lists in the background, a millisecond a frame, so
@@ -2401,8 +2404,14 @@ ns.registerModule({
         UPDATE_FACTION = function()
             isReputationStale = true
         end,
+        -- (a skill is looked at here and now: a profession raised by its trainer, or by gathering, comes with no
+        -- other news to redraw for, and the quests it opens stayed "not yet" until something else redrew. The game
+        -- tells of every skill point, a weapon's too: drawn again only when a point crossed what some quest asks)
         SKILL_LINES_CHANGED = function()
             isSkillStale = true
+            if settleCharacterChanges() then
+                ns.queueRefresh()
+            end
         end,
         SPELLS_CHANGED = function()
             isSpellStale = true

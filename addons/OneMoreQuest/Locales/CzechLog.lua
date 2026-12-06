@@ -553,4 +553,5 @@ ns.Locale.add("cs", {
     ["From %s"] = "Od: %s",
     ["Starts from %s"] = "Začíná z: %s",
     ["Use it from the button by the tracker, or your bags"] = "Použij ho tlačítkem u trackeru nebo z tašek",
+    ["Use it from your bags; track the quest for a button by the tracker"] = "Použij ho z tašek; sledovaný úkol má tlačítko u trackeru",
 })

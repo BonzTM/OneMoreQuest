@@ -107,6 +107,9 @@ function Tracker.openInLog(entry)
     end
     ns.MapDock.open()
     ns.Log.selectQuest(questId)
+    if ns.Log.isAlone() then
+        return true -- (the quest log by itself, as the player chose: its page, and no map)
+    end
     ns.MapDock.showQuest(entry)
     return WorldMapFrame ~= nil and WorldMapFrame:IsShown() == true
 end
@@ -987,13 +990,20 @@ end
 ---only its kept quests; for Ready and Focus it is open whatever was chosen for it)
 ---@return number hiddenCount The quests the filter leaves out
 ---@return table counts How many each filter keeps: all, here, ready, focus
+local function isEntryHere(group, entry)
+    if group.isOneList then
+        return entry.isHere == true -- (one list of every zone's quests: each says whether its zone is the player's)
+    end
+    return group.isCurrent == true
+end
+
 local function filterGroups(model)
     local filter = Tracker.getFilter()
     local counts = { all = 0, here = 0, ready = 0, focus = model.activeQuestId and 1 or 0 }
     for _, group in ipairs(model.groups) do
         for _, entry in ipairs(group.entries) do
             counts.all = counts.all + 1
-            counts.here = counts.here + (group.isCurrent and 1 or 0)
+            counts.here = counts.here + (isEntryHere(group, entry) and 1 or 0)
             counts.ready = counts.ready + (entry.isTurnIn and 1 or 0)
         end
     end
@@ -1004,7 +1014,7 @@ local function filterGroups(model)
     for _, group in ipairs(model.groups) do
         local entries = {}
         for _, entry in ipairs(group.entries) do
-            local isKept = (filter == "here" and group.isCurrent)
+            local isKept = (filter == "here" and isEntryHere(group, entry))
                 or (filter == "ready" and entry.isTurnIn)
                 or (filter == "focus" and entry.questId == model.activeQuestId)
             if isKept then
@@ -1837,6 +1847,77 @@ function Tracker.create()
     Tracker.refresh()
 end
 
+-- The quests whose area the player stands in (QuestState.isPlayerInArea, the game's word): a blue bar at the left of
+-- each one's lines, as the focused quest's gold bar stands at their right. Bars from a pool, placed again only when
+-- their quest's lines moved; what each drawn quest was told is kept, so the tick draws again only when one changed.
+local Here = { bars = {}, usedCount = 0, questIds = {}, wasInside = {}, count = 0, isOn = false }
+
+function Here.begin()
+    Here.usedCount, Here.count = 0, 0
+    Here.isOn = ns.settings.shouldMarkQuestsHere == true
+end
+
+---Notes a drawn quest, and puts a bar beside its lines when the player stands in its area.
+function Here.note(questId, top, bottom)
+    if not Here.isOn then
+        return
+    end
+    local isInside = ns.QuestState.isPlayerInArea(questId)
+    Here.count = Here.count + 1
+    Here.questIds[Here.count], Here.wasInside[Here.count] = questId, isInside
+    if not isInside then
+        return
+    end
+    Here.usedCount = Here.usedCount + 1
+    local bar = Here.bars[Here.usedCount]
+    if not bar then
+        bar = content:CreateTexture(nil, "ARTWORK")
+        bar:SetColorTexture(COLORS.blue[1], COLORS.blue[2], COLORS.blue[3], 1)
+        Here.bars[Here.usedCount] = bar
+    end
+    if bar.top ~= top or bar.bottom ~= bottom then
+        bar.top, bar.bottom = top, bottom
+        bar:ClearAllPoints()
+        bar:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -(top - 2))
+        bar:SetPoint("BOTTOMRIGHT", content, "TOPLEFT", 5, -(bottom + 2))
+    end
+    if not bar.isShownNow then
+        bar.isShownNow = true
+        bar:Show()
+    end
+end
+
+function Here.hideUnused()
+    for index = Here.usedCount + 1, #Here.bars do
+        local bar = Here.bars[index]
+        if bar.isShownNow then
+            bar.isShownNow = false
+            bar:Hide()
+        end
+    end
+end
+
+---@return boolean hasChanged The player walked into or out of a drawn quest's area since the drawing
+function Here.hasChanged()
+    for index = 1, Here.count do
+        if ns.QuestState.isPlayerInArea(Here.questIds[index]) ~= Here.wasInside[index] then
+            return true
+        end
+    end
+    return false
+end
+
+---@return number[] questIds The quests whose bar shows, top to bottom (for the tests)
+function Tracker.getQuestsMarkedHere()
+    local questIds = {}
+    for index = 1, Here.count do
+        if Here.wasInside[index] then
+            questIds[#questIds + 1] = Here.questIds[index]
+        end
+    end
+    return questIds
+end
+
 local lastProgress = {} -- [questId] = { done = objectives counted up, isReady = boolean, look = noteCount } at the last refresh
 local noteCount = 0 -- refreshes so far: which quests were looked at in this one
 local pendingFlashes = {} -- [questId] = colour of a flash still to play
@@ -1939,8 +2020,8 @@ local function getOrderKey(model)
     return table.concat(parts, ","), activeEntry
 end
 
----Every second: drawn again only for a time left counting down, or when the player has walked far enough that the
----order of the quests changed (listed by distance). Walking on otherwise, only the waypoint followed moves to the
+---Every second: drawn again only for a time left counting down, when the player has walked far enough that the
+---order of the quests changed (listed by distance), or into or out of a quest's area (its bar). Walking on otherwise, only the waypoint followed moves to the
 ---nearest place: nothing on the tracker says how far anything is. Standing still, nothing is done at all.
 function Tracker.tick()
     if not frame then
@@ -1965,6 +2046,10 @@ function Tracker.tick()
         end
         followFocused(activeEntry)
         refreshedAt.north, refreshedAt.west = position and position.north, position and position.west
+    end
+    if Here.hasChanged() then
+        Tracker.refresh()
+        return
     end
     -- Now and then, while "Need a hint?" may offer itself: drawn again once a quest's offer came (or went)
     if isOfferWatched then
@@ -2004,6 +2089,7 @@ local function beginDrawing()
         west = position and position.west,
     }
     usedRowCount, cursor, usedBandCount = 0, 0, 0
+    Here.begin()
     return model
 end
 
@@ -2027,6 +2113,7 @@ local function drawQuest(entry, isBanded, beside)
         placeBand(top, bottom)
     end
     placeFlash(entry.questId, top, bottom)
+    Here.note(entry.questId, top, bottom)
     local itemSize = entry.item and (isActive and 32 or 26) or 0
     if entry.item then
         beside.items[#beside.items + 1] = { item = entry.item, offset = top, size = itemSize }
@@ -2041,9 +2128,11 @@ local function drawGroups(groups, beside)
     local activeTop, activeBottom
     for _, group in ipairs(groups) do
         local zoneTop = cursor
-        addZoneRow(group)
-        if isBanded then
-            placeBand(zoneTop, cursor)
+        if not group.isOneList then -- (one list of every zone's quests has no heading: the tracker's own band is it)
+            addZoneRow(group)
+            if isBanded then
+                placeBand(zoneTop, cursor)
+            end
         end
         if not group.isCollapsed then
             for _, entry in ipairs(group.entries) do
@@ -2191,6 +2280,7 @@ local function hideUnusedRows()
             end
         end
     end
+    Here.hideUnused()
 end
 
 ---The focused quest's band and bar, placed again only when its lines moved.

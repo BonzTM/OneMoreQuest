@@ -3,6 +3,9 @@ local _, ns = ...
 -- A creature's tooltip (hovered in the world, on its nameplate, or on the target's portrait) says what it is
 -- worth to your quests: for each quest in your log it counts for, the quest's name, then each unfinished
 -- objective it helps with: an item it drops, with the count and the drop chance, or a kill, with the count.
+-- The game's own tooltip names the quest and its counts too ("0/4 Jumbo Crawfish Shell"): where ours have something
+-- to say of the creature, they stand in for the game's lines, which are left out as the game adds them, so nothing
+-- is said twice.
 local UnitTooltip = {}
 ns.UnitTooltip = UnitTooltip
 
@@ -11,6 +14,8 @@ local TITLE_COLOR = { 1, 0.82, 0 }
 local LINE_COLOR = { 0.9, 0.9, 0.9 }
 local CHANCE_COLOR = { 0.55, 0.8, 1 }
 local DONE_COLOR = { 0.5, 0.5, 0.5 }
+-- The kinds of line the game's own tooltip says a creature's quests with (Enum.TooltipDataLineType)
+local GAME_QUEST_LINES = { "QuestTitle", "QuestObjective", "QuestPlayer" }
 
 ---@return number? npcId The creature a unit GUID belongs to ("Creature-0-…-npcId-spawn"); nil for players, pets,
 ---objects, and a GUID the game keeps secret
@@ -106,11 +111,12 @@ local function composeQuestLines(quest, questId, npcId, isSpoiling)
             line = { kind = "kill" }
         end
         if line then
+            -- (the count first, as the game's own tooltip and the tracker write it: "0/4 Jumbo Crawfish Shell")
             local count = (objective.required or 0) > 1
-                    and string.format(" %d/%d", objective.fulfilled or 0, objective.required)
+                    and string.format("%d/%d ", objective.fulfilled or 0, objective.required)
                 or ""
             line.label = objective.shownLabel or objective.label
-            line.text = line.label .. count
+            line.text = count .. line.label
             line.fulfilled, line.required = objective.fulfilled or 0, objective.required or 0
             line.isDone = objective.isFinished == true
             lines[#lines + 1] = line
@@ -237,7 +243,7 @@ function UnitTooltip.addItemLines(tooltip, itemId)
                 )
             else
                 tooltip:AddDoubleLine(
-                    "  " .. (objective.shownLabel or objective.label) .. " " .. count,
+                    "  " .. count .. " " .. (objective.shownLabel or objective.label),
                     ns.Lp(math.max(required - fulfilled, 0), "%d left", "%d left"),
                     LINE_COLOR[1],
                     LINE_COLOR[2],
@@ -274,10 +280,8 @@ local function isTooltipForUs(tooltip)
     return tooltip == GameTooltip and ns.settings.shouldShowUnitQuests and not isQuestieShowingTooltips()
 end
 
-local function handleUnitTooltip(tooltip, data)
-    if not isTooltipForUs(tooltip) then
-        return
-    end
+---@return number? npcId The creature a tooltip is of: by the data the game fills it from, else by its unit
+local function getTooltipNpcId(tooltip, data)
     local guid = data and data.guid
     if not guid and tooltip.GetUnit then
         local _, unit = tooltip:GetUnit()
@@ -285,7 +289,43 @@ local function handleUnitTooltip(tooltip, data)
             guid = UnitGUID(unit)
         end
     end
-    local npcId = UnitTooltip.getNpcId(guid)
+    return UnitTooltip.getNpcId(guid)
+end
+
+-- The game's own quest lines on a creature's tooltip: left out where ours stand in for them. Decided once a
+-- tooltip, at its first quest line, by whether ours have anything to say of the creature (a quest the spoiler
+-- choices hold back, or one the database does not tie to it, keeps the game's lines).
+local gameLinesOf = {} -- [tooltip] = the creature its game's quest lines were decided for, until the game clears it
+local areGameLinesLeftOut = {} -- [tooltip] = that creature's game's quest lines are left out
+
+---The game is about to add one of its quest lines (the quest's name, an objective's count, a party member's).
+---@return boolean isLeftOut The line is not added: ours say it
+local function leaveOutGameLine(tooltip)
+    if not isTooltipForUs(tooltip) then
+        return false
+    end
+    local info = tooltip.processingInfo
+    local data = type(info) == "table" and info.tooltipData or nil
+    if type(data) ~= "table" or data.type ~= Enum.TooltipDataType.Unit then
+        return false -- (a quest's own tooltip, an item's: theirs to say)
+    end
+    local npcId = getTooltipNpcId(tooltip, data)
+    if not npcId then
+        return false
+    end
+    if gameLinesOf[tooltip] ~= npcId then
+        gameLinesOf[tooltip] = npcId
+        areGameLinesLeftOut[tooltip] = #UnitTooltip.compose(npcId) > 0
+    end
+    return areGameLinesLeftOut[tooltip] == true
+end
+UnitTooltip.leaveOutGameLine = leaveOutGameLine
+
+local function handleUnitTooltip(tooltip, data)
+    if not isTooltipForUs(tooltip) then
+        return
+    end
+    local npcId = getTooltipNpcId(tooltip, data)
     -- The game can run the post-call again for the same tooltip without clearing it: the lines go in once
     if not npcId or addedTo[tooltip] == npcId then
         return
@@ -318,11 +358,18 @@ function UnitTooltip.create()
     if GameTooltip and GameTooltip.HookScript then
         GameTooltip:HookScript("OnTooltipCleared", function(tooltip)
             addedTo[tooltip], itemAddedTo[tooltip] = nil, nil
+            gameLinesOf[tooltip], areGameLinesLeftOut[tooltip] = nil, nil
         end)
     end
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
         TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, handleUnitTooltip)
         TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, handleItemTooltip)
+        local lineTypes = Enum.TooltipDataLineType
+        for _, name in ipairs(TooltipDataProcessor.AddLinePreCall and lineTypes and GAME_QUEST_LINES or {}) do
+            if lineTypes[name] then
+                TooltipDataProcessor.AddLinePreCall(lineTypes[name], leaveOutGameLine)
+            end
+        end
     elseif GameTooltip and GameTooltip.HasScript then
         if GameTooltip:HasScript("OnTooltipSetUnit") then
             GameTooltip:HookScript("OnTooltipSetUnit", function(tooltip)

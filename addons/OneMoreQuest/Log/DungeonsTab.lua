@@ -113,13 +113,16 @@ local function composeStateText(row)
     return #parts > 0 and table.concat(parts, DOT) or nil
 end
 
----Opens a dungeon's page, or closes it again when it was open.
+---Opens a dungeon's page, or closes it again when it was open. With the quest details on a page of their own the
+---page takes the list's place, as a quest's does, and a click on the open dungeon opens its page again.
 local function selectDungeon(rowId)
     local dungeonId = -rowId
-    if State.selectedDungeonId == dungeonId and selectedQuestIds[TAB_DUNGEONS] == rowId then
+    local isOpen = State.selectedDungeonId == dungeonId and selectedQuestIds[TAB_DUNGEONS] == rowId
+    if isOpen and not State.isNarrow then
         State.selectedDungeonId, selectedQuestIds[TAB_DUNGEONS] = nil, nil
     else
         State.selectedDungeonId, selectedQuestIds[TAB_DUNGEONS] = dungeonId, rowId
+        Log.spreadOpenedPage()
         local dungeon = ns.Database.getDungeon(dungeonId)
         local place = dungeon and DungeonPage.getEntrancePlace(dungeon)
         if place then

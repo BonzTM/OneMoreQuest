@@ -220,13 +220,18 @@ function Drops.isGotOtherwise(itemId)
     return getHunting(itemId).isGotOtherwise
 end
 
+-- A rate this small is noise in the loot records, not a drop (a Strigid Owl with a spider's leg, once in 2,400
+-- kills): by itself it makes no creature one to kill for the item. One the database names as a source stays.
+local NOISE_CHANCE = 0.001
+
 ---@return boolean isWorth The creature is worth killing for the item: one that drops it, by the database or the loot
----table, and the item is not one got otherwise
+---table (at a rate that is more than noise), and the item is not one got otherwise
 function Drops.isHuntedFrom(itemId, npcId)
     if getHunting(itemId).isGotOtherwise then
         return false
     end
-    return Drops.getChance(itemId, npcId) ~= nil or Drops.isDroppedBy(itemId, npcId)
+    local chance = Drops.getChance(itemId, npcId)
+    return (chance ~= nil and chance >= NOISE_CHANCE) or Drops.isDroppedBy(itemId, npcId)
 end
 
 ---@class DropSource

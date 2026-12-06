@@ -310,6 +310,8 @@ nameplates = {
             name = plate.nameText,   -- the name over the bar: lines over the name keep clear of its font's height
             left = plate.raidIcon,   -- what stands outermost at the bar's left: icons on the left go past it
             right = plate.levelText, -- the same at the right
+            under = plate.castBar,   -- what you show under the bar only now and then (a cast bar): while it shows,
+                                     -- lines under the bar start under it; OneMoreQuest watches it come and go
         }
     end,
     start = function(redraw) end,    -- optional: called once; call redraw() when your plates were made or rebuilt

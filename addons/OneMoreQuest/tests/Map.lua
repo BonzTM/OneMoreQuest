@@ -1000,6 +1000,36 @@ test(
     end
 )
 
+test("OpenMap: its own quest icons are noticed and switched off on request, asked once", function()
+    local ns = createAddon()
+    local provider = ns.Integrations.get("OpenMap")
+    local savedSettings, savedDialogs, savedShow = OpenMapDB, StaticPopupDialogs, StaticPopup_Show
+    local shownPopup
+    StaticPopupDialogs, StaticPopup_Show = {}, function(name)
+        shownPopup = name
+    end
+    OpenMapDB = nil
+    provider.ask()
+    expectEqual(shownPopup, nil, "no settings of OpenMap's to write: not asked")
+    OpenMapDB = { worldmap = { allQuests = false } }
+    expectEqual(provider.areQuestIconsShown(), false, "switched off in its settings")
+    OpenMapDB = { worldmap = {} }
+    expectEqual(provider.areQuestIconsShown(), true, "on as it starts")
+    ns.settings.shouldShowMapPins = false
+    provider.ask()
+    expectEqual(shownPopup, nil, "OneMoreQuest's map marks off: OpenMap's icons are all there is, not asked")
+    ns.settings.shouldShowMapPins = true
+    provider.ask()
+    expectEqual(shownPopup ~= nil, true, "the question is asked")
+    StaticPopupDialogs[shownPopup].OnAccept()
+    expectEqual(OpenMapDB.worldmap.allQuests, false, "its own switch written")
+    OpenMapDB.worldmap.allQuests = true
+    shownPopup = nil
+    provider.ask()
+    expectEqual(shownPopup, nil, "switched on again by the player: not asked again")
+    OpenMapDB, StaticPopupDialogs, StaticPopup_Show = savedSettings, savedDialogs, savedShow
+end)
+
 test("a zone's map shows only the places that belong to that zone", function()
     local ns, state = createAddon()
     -- The bandits are in Tirisfal Glades; pretend the Undercity map also covers the ground they stand on
@@ -1963,6 +1993,42 @@ test("highlighting a quest slides a zoomed-in map to it", function()
     expectEqual(type(pannedX), "number", "a zoomed-in map slides to the place")
 end)
 
+test("in the gamepad interface an open map is turned by the game itself, never told directly", function()
+    local ns = createAddon()
+    local saved = { isGamepadUI = ns.Gamepad.isGamepadUI, open = C_Map.OpenWorldMap, inCombat = InCombatLockdown }
+    local asked, told, isShown, isInCombat = {}, {}, true, false
+    ns.Gamepad.isGamepadUI = function()
+        return true
+    end
+    C_Map.OpenWorldMap = function(uiMapId)
+        asked[#asked + 1] = uiMapId
+    end
+    InCombatLockdown = function()
+        return isInCombat
+    end
+    WorldMapFrame.IsShown = function()
+        return isShown
+    end
+    WorldMapFrame.GetMapID = function()
+        return 1420
+    end
+    WorldMapFrame.SetMapID = function(_, uiMapId)
+        told[#told + 1] = uiMapId
+    end
+    ns.MapDock.showMap(1411)
+    expectEqual(asked[1], 1411, "the game is asked for the map")
+    ns.MapDock.showMap(1420)
+    expectEqual(#asked, 1, "the map it shows already is not asked for again")
+    isInCombat = true
+    ns.MapDock.showMap(1411)
+    expectEqual(#asked, 1, "in a fight the map stays put")
+    isInCombat, isShown = false, false
+    ns.MapDock.showMap(1411)
+    expectEqual(#asked, 1, "a closed map stays closed")
+    expectEqual(#told, 0, "the map is never told directly")
+    ns.Gamepad.isGamepadUI, C_Map.OpenWorldMap, InCombatLockdown = saved.isGamepadUI, saved.open, saved.inCombat
+end)
+
 test('a quest that starts from a dropped item is marked with the item, a quest giver with the "!"', function()
     local ns = createAddon()
     ns.Availability.prepare()
@@ -2175,6 +2241,33 @@ test("a dungeon's mark sits on the entrance icon Leatrix Maps draws near it", fu
     expectEqual(attached[raidIcon], true, "the icon is no obstacle to our marks")
     local width = ns.MapMarks.getFootprint(near)
     expectEqual(width > ns.MapMarks.getFootprint(far), true, "the quests circle the larger icon further out")
+end)
+
+test("a minimap another addon filled with thousands of frames is not looked through for pins", function()
+    local ns = createAddon()
+    local savedMinimap = Minimap
+    local asked = 0
+    Minimap = {
+        GetEffectiveScale = function()
+            return 1
+        end,
+        GetCenter = function()
+            return 100, 100
+        end,
+        GetNumChildren = function()
+            return 5000
+        end,
+        GetChildren = function()
+            asked = asked + 1
+            error("stack overflow") -- (as the game: its children do not fit on the stack)
+        end,
+    }
+    local position = { north = 0, west = 0, continentId = 0, uiMapId = 1419 }
+    local isFine, points = pcall(ns.MinimapPins.getClearPoints, position, 150, 121.5, nil)
+    Minimap = savedMinimap
+    expectEqual(isFine, true, "no error")
+    expectEqual(asked, 0, "its children are not asked for")
+    expectEqual(isFine and #points, 1, "the player's arrow alone is kept clear")
 end)
 
 test("a dungeon's quests keep off another addon's pin by its entrance", function()

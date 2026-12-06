@@ -541,6 +541,32 @@ test(
             false,
             "a unit it has no plate for: the game's"
         )
+        -- Its cast bar, under the health bar while the creature casts: the lines under the bar make way for it
+        local isCasting, hooks, redrawn = false, {}, {}
+        plate.cast = createRegion(true, {
+            IsShown = function()
+                return isCasting
+            end,
+            HookScript = function(_, script, handler)
+                hooks[script] = handler
+            end,
+        })
+        local savedNameplates = ns.Nameplates
+        ns.Nameplates = {
+            update = function(unit)
+                redrawn[#redrawn + 1] = unit
+            end,
+        }
+        expectEqual(ns.NameplateAnchors.find(gamePlate, "nameplate1").under, nil, "not casting: nothing under the bar")
+        expectEqual(hooks.OnShow ~= nil and hooks.OnHide ~= nil, true, "its cast bar is watched")
+        isCasting = true
+        hooks.OnShow(plate.cast)
+        expectEqual(table.concat(redrawn, ","), "nameplate1", "a cast begun draws that plate again")
+        expectEqual(ns.NameplateAnchors.find(gamePlate, "nameplate1").under, plate.cast, "casting: the cast bar")
+        isCasting = false
+        hooks.OnHide(plate.cast)
+        expectEqual(#redrawn, 2, "and the cast over, once more")
+        ns.Nameplates = savedNameplates
         isShown = false
         expectEqual(ns.NameplateAnchors.find(gamePlate, "nameplate1").isHost, false, "its plate hidden: the game's")
         _G.EllesmereNameplates_NS = nil

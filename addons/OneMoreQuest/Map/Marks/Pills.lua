@@ -230,8 +230,8 @@ end
 
 local function handlePillClick(pill)
     local mark = pill.mark
-    if mark and mark.zoneMapId and WorldMapFrame and WorldMapFrame.SetMapID and not ns.MapDock.isMapHandsOff() then
-        WorldMapFrame:SetMapID(mark.zoneMapId)
+    if mark and mark.zoneMapId then
+        ns.MapDock.showMap(mark.zoneMapId)
     end
 end
 

@@ -27,6 +27,7 @@ local chrome -- holds what is drawn over the panels' edges: the title and the bu
 local stripFill, stripRule, title
 local settingsButton, chronicleButton, gameCloseButton, flatCloseButton
 local createDragHandle -- (defined with the strip's placing, below)
+local flatListWidth -- the list side's width the flat border's buttons stand at the end of; nil with another border
 local dragHandle -- over the title strip, under its buttons: drags the window (its OnDragStart), says so when hovered
 
 local function createEdges()
@@ -294,6 +295,7 @@ function WindowBorder.apply(style, mapLook)
         return { stripHeight = 0, outset = 0, shiftX = 0 }
     end
     local drawnStyle = resolveStyle(style, mapLook)
+    flatListWidth = nil
     if gameBorder then
         gameBorder:SetShown(drawnStyle == "game")
     end
@@ -352,7 +354,18 @@ function WindowBorder.apply(style, mapLook)
     flatCloseButton:Show()
     flatCloseButton:ClearAllPoints()
     flatCloseButton:SetPoint("RIGHT", frame, "TOPLEFT", options.listWidth - 6, -options.tabRowHeight / 2)
+    flatListWidth = options.listWidth
     settingsButton:ClearAllPoints()
     settingsButton:SetPoint("RIGHT", flatCloseButton, "LEFT", -4, 0)
     return coverStrip({ stripHeight = 0, outset = INSET, shiftX = 0 })
+end
+
+---The list side has another width (the settings' narrow sections, the quests' list again): the flat border's
+---buttons, which stand at the end of the row over it, follow. Nothing to do with another border.
+function WindowBorder.setListWidth(listWidth)
+    if flatListWidth == nil or flatListWidth == listWidth then
+        return
+    end
+    flatListWidth = listWidth
+    flatCloseButton:SetPoint("RIGHT", frame, "TOPLEFT", listWidth - 6, -options.tabRowHeight / 2)
 end

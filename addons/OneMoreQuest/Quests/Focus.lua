@@ -136,6 +136,54 @@ function Focus.handleAccepted(questId)
     end
 end
 
+---@return number? questId The nearest quest the player tracks (ready to hand in or not), another than the one named;
+---nil when none of them has a place to measure to
+local function findNearestQuestId(exceptQuestId)
+    local nearestId, nearestDistance
+    for _, group in ipairs(ns.Model.compose(nil).groups) do
+        for _, entry in ipairs(group.entries) do
+            local distance = entry.distance
+            local isNearer = type(distance) == "number" and (not nearestDistance or distance < nearestDistance)
+            if isNearer and entry.questId ~= exceptQuestId then
+                nearestId, nearestDistance = entry.questId, distance
+            end
+        end
+    end
+    return nearestId
+end
+
+---The quest in focus was handed in: the nearest quest the player tracks takes the focus (the setting), a moment
+---later. Outside the game's event (Focus.set inside one has the game update its tracker in this addon's code), and
+---only while nothing else took the focus meanwhile: the next quest of the chain, accepted at once, keeps it.
+local function focusNearestSoon(handedInQuestId)
+    if ns.settings.shouldFocusNearestNext == false or not (C_Timer and C_Timer.After) then
+        return
+    end
+    C_Timer.After(GAME_FOCUS_DELAY, function()
+        if pickedQuestId then
+            return
+        end
+        local nearestId = findNearestQuestId(handedInQuestId)
+        if not nearestId then
+            return
+        end
+        if InCombatLockdown and InCombatLockdown() then
+            follow(nearestId) -- (the game's arrow is left be in a fight)
+        else
+            Focus.set(nearestId)
+        end
+    end)
+end
+
+---@return boolean wasInFocus The quest is the one in focus, or the one the focus was just taken off (the game says a
+---quest is gone from the log and that it was handed in, in either order)
+local function wasJustInFocus(questId)
+    if questId == pickedQuestId then
+        return true
+    end
+    return pickedQuestId == nil and questId == formerQuestId and getNow() - (changedAt or 0) <= ACCEPT_SECONDS
+end
+
 ---A quest untracked, by any means, or gone from the log: the windows let go of it, and the focus too if it was it.
 ---Gone from the log (turned in, abandoned), the game drops its own focus on it by itself; untracked but still in
 ---the log, the game's arrow is cleared here.
@@ -170,7 +218,11 @@ ns.registerModule({
             handleQuestGone(questId, false)
         end,
         QUEST_TURNED_IN = function(questId)
+            local wasInFocus = questId ~= nil and wasJustInFocus(questId)
             handleQuestGone(questId, false)
+            if wasInFocus then
+                focusNearestSoon(questId)
+            end
         end,
     },
 })

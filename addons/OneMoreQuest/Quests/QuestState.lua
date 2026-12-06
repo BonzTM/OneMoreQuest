@@ -148,10 +148,26 @@ function QuestState.getWatchedQuestIds()
     return copy
 end
 
+---@return boolean areMarked The quests of the log are marked on the maps by OneMoreQuest. False: they are left to the
+---game's own markers (the Map and minimap settings' "Quests in your log"), OneMoreQuest marking only the quests to
+---pick up.
+---@return boolean isInside The player stands in the quest's area, in the game's own word (the area it draws for the
+---quest on the minimap); false for a quest the game gives no area
+function QuestState.isPlayerInArea(questId)
+    return C_Minimap ~= nil and C_Minimap.IsInsideQuestBlob ~= nil and C_Minimap.IsInsideQuestBlob(questId) == true
+end
+
+function QuestState.areLogQuestsMarked()
+    return ns.settings.logQuestMarks ~= "game"
+end
+
 ---@return number[] questIds The quests whose marks the map and the minimap show: the tracked ones, then those ready to
 ---hand in that are not (their "?" shows whether tracked or not, as on the game's own map; one past the game's limit
----of tracked quests had none till selected)
+---of tracked quests had none till selected). None while the log's quests are left to the game's markers.
 function QuestState.getShownOnMapQuestIds()
+    if not QuestState.areLogQuestsMarked() then
+        return {}
+    end
     local questIds = QuestState.getWatchedQuestIds()
     local isListed = {}
     for _, questId in ipairs(questIds) do
@@ -166,6 +182,15 @@ function QuestState.getShownOnMapQuestIds()
         end
     end
     return questIds
+end
+
+---@return boolean isForFocusOnly A quest of the log the maps show only while it is in focus: one not tracked, selected
+---in the quest list or followed. Never while the log's quests are left to the game's markers.
+function QuestState.isShownOnMapForFocusOnly(questId)
+    return questId ~= nil
+        and QuestState.areLogQuestsMarked()
+        and not QuestState.getWatchNumbers()[questId]
+        and QuestState.isInLog(questId)
 end
 
 ---@return string key The tracked quests as one text, the same while the same quests are tracked in the same order

@@ -179,8 +179,9 @@ local function getNameRise(anchors, options)
     return (ns.NameplateAnchors.getNameHeight(anchors) + LOOK.lineMargin) / options.scale
 end
 
----Puts a row (its glyph, which the rest follow) where the player chose: the first under the bar, or over the name,
----each next one under it (or over it), all at the bar's left edge.
+---Puts a row (its glyph, which the rest follow) where the player chose: the first under the bar (under what a
+---nameplate addon shows there right now, its cast bar: anchors.under), or over the name, each next one under it (or
+---over it), all at the bar's left edge.
 ---@param anchors NameplateAnchorSet
 local function placeRow(row, previous, anchors, options)
     local glyph, bar = row.glyph, anchors.bar
@@ -194,7 +195,7 @@ local function placeRow(row, previous, anchors, options)
     elseif previous then
         glyph:SetPoint("TOPLEFT", previous.glyph, "BOTTOMLEFT", 0, -LOOK.lineGap)
     else
-        glyph:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -LOOK.lineMargin / options.scale)
+        glyph:SetPoint("TOPLEFT", anchors.under or bar, "BOTTOMLEFT", 0, -LOOK.lineMargin / options.scale)
     end
 end
 

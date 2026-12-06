@@ -52,7 +52,7 @@ local hostAnswer = {}
 
 ---Checks and copies what a nameplate addon answers for a plate: its frame, which must be a frame of the game's the
 ---addon may use, and the parts beside it, each kept only when it is a usable region (else the bar, else the frame).
----@return table? answer { frame, bar, name, left, right }; nil when it does not draw this plate
+---@return table? answer { frame, bar, name, left, right, under }; nil when it does not draw this plate
 function NameplateAnchors.cleanHostAnswer(given)
     if type(given) ~= "table" or not isUsableFrame(given.frame) then
         return nil
@@ -62,6 +62,7 @@ function NameplateAnchors.cleanHostAnswer(given)
     hostAnswer.name = isUsableRegion(given.name) and given.name or nil
     hostAnswer.left = isUsableRegion(given.left) and given.left or nil
     hostAnswer.right = isUsableRegion(given.right) and given.right or nil
+    hostAnswer.under = isUsableRegion(given.under) and given.under or nil
     return hostAnswer
 end
 
@@ -87,7 +88,7 @@ end
 -- answers is where the parts go.
 ---@class NameplateHost
 ---@field getPlate fun(unit: string, nameplate: table): table? Its own plate for that unit, { frame, bar, name, left,
----right }; nil where it leaves the game's plate as it is
+---right, under }; nil where it leaves the game's plate as it is
 ---@field start fun(redraw: fun())? Called once it is in play, with what asks for every plate to be drawn again
 local Clean = Integrations.Clean
 Integrations.defineKind("nameplates", {
@@ -170,9 +171,37 @@ end
 ---@field unit string?
 ---@field left table? What stands outermost at the left, as a nameplate addon said
 ---@field right table? At the right
+---@field under table? What stands under the bar right now, as a nameplate addon said (its cast bar, shown while the
+---creature casts): the lines under the bar start under it
 ---@field isHost boolean A nameplate addon's plate
 -- One table, filled again for each plate drawn
 local anchors = {}
+
+local function isShownPart(region)
+    return region:IsShown()
+end
+
+-- What a nameplate addon shows under its bar only now and then (a cast bar): the plate it is on is drawn again as it
+-- comes and goes, so the lines make way for it and close the gap after. Watched once a region (a plate addon keeps
+-- its plates and hands them from unit to unit: the unit it is on now is noted at each drawing).
+local watchedUnits = setmetatable({}, { __mode = "k" }) -- [region] = the unit of the plate it is on
+
+local function redrawWatched(region)
+    local unit = watchedUnits[region]
+    if unit and ns.Nameplates then
+        ns.Nameplates.update(unit)
+    end
+end
+
+---@return boolean isShown The part under the bar shows now; its coming and going is watched from here on
+local function watchUnder(region, unit)
+    if watchedUnits[region] == nil and type(region.HookScript) == "function" then
+        pcall(region.HookScript, region, "OnShow", redrawWatched)
+        pcall(region.HookScript, region, "OnHide", redrawWatched)
+    end
+    watchedUnits[region] = unit
+    return ask(isShownPart, region) == true
+end
 
 ---@return boolean isFound A nameplate addon in play drew this plate, and anchors holds its parts
 local function findHostPlate(plate, unit)
@@ -181,6 +210,7 @@ local function findHostPlate(plate, unit)
         if type(answer) == "table" and answer.frame then
             anchors.frame, anchors.bar, anchors.name = answer.frame, answer.bar or answer.frame, answer.name
             anchors.left, anchors.right = answer.left, answer.right
+            anchors.under = answer.under and watchUnder(answer.under, unit) and answer.under or nil
             anchors.unitFrame, anchors.unit, anchors.isHost = nil, unit, true
             return true
         end
@@ -200,7 +230,7 @@ function NameplateAnchors.find(plate, unit)
     end
     anchors.frame, anchors.unitFrame, anchors.unit, anchors.isHost = unitFrame, unitFrame, unit, false
     anchors.bar = unitFrame.HealthBarsContainer or unitFrame.healthBar or unitFrame
-    anchors.name, anchors.left, anchors.right = unitFrame.name, nil, nil
+    anchors.name, anchors.left, anchors.right, anchors.under = unitFrame.name, nil, nil, nil
     return anchors
 end
 
@@ -218,10 +248,6 @@ function NameplateAnchors.getRight(found)
         return getGameRight(found.unitFrame, found.bar)
     end
     return found.right or found.bar
-end
-
-local function isShownPart(region)
-    return region:IsShown()
 end
 
 local function getFontSize(region)

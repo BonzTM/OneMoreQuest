@@ -57,6 +57,7 @@ local DEFAULT_SETTINGS = {
     mapSize = 1, -- the windowed map's size, a share of the game's own (the grip at the quest window's corner)
     pageStretch = 0, -- how much wider than usual the quest window's page is, set by the grip at its corner
     windowExtraHeight = 0, -- how much taller than the map beside it the quest window is (the same grip)
+    shouldGroupTrackerByZone = true, -- the tracker's quests under their zones; off: one list of them all, in trackerOrder
     trackerOrder = "number", -- quests in a tracker zone: as tracked ("number"), "distance", "level" or "progress"
     shouldCollapseReady = false, -- a quest ready to hand in is its title alone in the tracker
     shouldHideDoneObjectives = false, -- the tracker lists only objectives still to do
@@ -149,13 +150,17 @@ local DEFAULT_SETTINGS = {
     shouldShowMapPins = true,
     shouldUseAvailableQuests = true, -- the Available tab and this addon's marks for quests to pick up
     shouldShowAvailableOnMap = true,
+    logQuestMarks = "ours", -- the quests of the log on the maps: this addon's marks ("ours"), or the game's own markers ("game"), the quest givers still ours
     areMapGiversHidden = false, -- the "!" button on the map: quest givers' marks hidden there (not on the minimap)
     shouldHideBuiltInMapPins = true, -- the game's quest markers that this addon's pins replace
     shouldShowMinimapPins = true, -- the quest marks on the minimap, besides those on the world map
     shouldMapFollowPlayer = true, -- an open world map turns to the zone the player walks into
+    logKeyOpens = "map", -- the quest log key: the map with the window beside it ("map"), or the window by itself ("alone")
+    shouldMarkQuestsHere = true, -- the tracker's blue bar beside the quests whose area the player stands in
     shouldFlashProgress = true, -- the tracker lights a quest up when it moves on
     shouldPlayReadySound = true, -- the game's sound when a quest is ready to hand in
     shouldFocusAccepted = true, -- a quest just accepted goes into focus, as the game puts it (Focus)
+    shouldFocusNearestNext = true, -- the focused quest handed in: the nearest tracked quest takes the focus (Focus)
     shouldWaypointFocused = false, -- keep a waypoint (TomTom's, or the game's) on the focused quest's nearest place
     shouldCountKills = true, -- a bar under each drop objective: kills so far against the kills expected
     shouldShareProgress = true, -- send quest counts to the group (OneMoreQuest's channel and Questie's)
@@ -168,6 +173,7 @@ local DEFAULT_SETTINGS = {
     questsNotInGame = {}, -- [game build] = { [questId] = true }: quests the database knows that the game said it has not (false: a giver offered it since)
     hasAnsweredQuestie = false, -- the player answered whether to turn Questie off, so it is not asked again
     hasAnsweredMapUtils = false, -- the same for MapUtils' own quest givers and turn-ins
+    hasAnsweredOpenMap = false, -- the same for OpenMap's own quest icons
     -- The addon's own words: "en", "cs" or "ko" (the game has no Czech client; names from the game stay). A Korean
     -- client starts in Korean, the one language offered only there (Locale.LANGUAGES).
     language = GetLocale and GetLocale() == "koKR" and "ko" or "en",
@@ -252,7 +258,7 @@ function ns.print(message)
 end
 
 -- Answers the player gave once, kept by a reset (or the questions would be asked again at the next login)
-local KEPT_BY_RESET = { hasAnsweredQuestie = true, hasAnsweredMapUtils = true }
+local KEPT_BY_RESET = { hasAnsweredQuestie = true, hasAnsweredMapUtils = true, hasAnsweredOpenMap = true }
 
 ---Puts every switch back to its default. Remembered things that are not switches (the highlighted quest of
 ---each character, zones folded by hand, the answers to the questions asked once) are kept.

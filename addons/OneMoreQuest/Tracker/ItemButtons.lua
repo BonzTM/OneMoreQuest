@@ -10,6 +10,7 @@ local ItemButtons = {}
 ns.ItemButtons = ItemButtons
 
 local GAP = 10 -- between a button and the tracker's edge
+local LARGEST_SIZE = 32 -- the button of the quest in focus: the room the buttons need beside the tracker
 local EDGE = { 0.54, 0.48, 0.29 }
 
 local buttons = {}
@@ -96,8 +97,12 @@ function ItemButtons.apply(tracker, placements)
         return
     end
     local left, top = tracker and tracker:GetLeft(), tracker and tracker:GetTop()
+    local right = tracker and tracker:GetRight()
     local usedCount = 0
     if type(left) == "number" and type(top) == "number" then
+        -- At the tracker's left; a tracker moved to the screen's left edge has no room there (the buttons stood
+        -- off the screen): at its right then
+        local isAtRight = type(right) == "number" and left - GAP - LARGEST_SIZE < 0
         for index, placement in ipairs(placements) do
             local button = buttons[index]
             if not button then
@@ -109,7 +114,11 @@ function ItemButtons.apply(tracker, placements)
             button:SetScale(tracker:GetScale() or 1)
             button:SetSize(placement.size, placement.size)
             button:ClearAllPoints()
-            button:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", left - GAP, top - placement.offset)
+            if isAtRight then
+                button:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right + GAP, top - placement.offset)
+            else
+                button:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", left - GAP, top - placement.offset)
+            end
             updateLook(button, placement.item)
             button:Show()
             usedCount = index

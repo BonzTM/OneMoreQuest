@@ -58,6 +58,23 @@ expect(
     "a quest opened from the map shows on its page"
 )
 
+-- A dungeon's page opens the same way (a player's report: a click only turned the map to its entrance)
+click(frame.backStrip) -- (the tabs are put away over a page)
+wait(0.3)
+click("Dungeons")
+wait(0.3)
+expect(not addon.Log.isPageSpread(), "the Dungeons tab opens on its list")
+click("Wailing Caverns")
+wait(0.3)
+expect(addon.Log.isPageSpread(), "a click on a dungeon opens its page in the list's place")
+expect(frame.backStrip:IsVisible(), "under the way back")
+saveScene("own-page-dungeon")
+click(frame.backStrip)
+wait(0.3)
+expect(not addon.Log.isPageSpread(), "and back to the dungeons")
+click("My quests")
+wait(0.3)
+
 -- Back beside the list
 addon.settings.questDetails = "beside"
 addon.Log.refresh()

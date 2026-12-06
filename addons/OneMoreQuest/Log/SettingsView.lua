@@ -1288,37 +1288,36 @@ local function getLanguageDropdown()
     return dropdown
 end
 
----The language: what it is for, the dropdown at the right, and the chosen one's note under.
+---The language: what it is for across the page, the dropdown under it, and the chosen one's note under that. (The
+---words once stood beside the dropdown: in the window's narrow page they broke after every word or two.)
 ---@return number y Below it
 local function addLanguageDropdown(y)
     local top = y
     local dropdown = getLanguageDropdown()
-    local rightSpace = dropdown and DROPDOWN_WIDTH + 12 or 0
+    if not dropdown then
+        -- No dropdown in this client: the languages as tiles, as before
+        return addSettingChoice(top, { choiceKey = "language", label = "Language", choices = ns.Locale.getLanguages() })
+    end
     y = addSettingText(y, PADDING, {
         label = "OneMoreQuest's own words",
         note = "Quests, places, people and items keep the names the game gives them.",
-    }, rightSpace)
+    }) + 6
     local chosen = ns.Locale.getLanguages()[1]
     for _, language in ipairs(ns.Locale.getLanguages()) do
         if language.value == ns.settings.language then
             chosen = language
         end
     end
-    if dropdown then
-        dropdown:ClearAllPoints()
-        dropdown:SetPoint("TOPRIGHT", State.detail.content, "TOPLEFT", State.detail.width - PADDING, -(top - 2))
-        if type(dropdown.Text) == "table" and dropdown.Text.SetFontObject then
-            dropdown.Text:SetFontObject(ns.Widgets.getAlwaysLookAlikeFont("GameFontHighlightSmall"))
-        end
-        if dropdown.OverrideText then
-            dropdown:OverrideText(formatLanguage(chosen))
-        end
-        dropdown:Show()
-    else
-        -- No dropdown in this client: the languages as tiles, as before
-        return addSettingChoice(top, { choiceKey = "language", label = "Language", choices = ns.Locale.getLanguages() })
+    dropdown:ClearAllPoints()
+    dropdown:SetPoint("TOPLEFT", State.detail.content, "TOPLEFT", PADDING, -y)
+    if type(dropdown.Text) == "table" and dropdown.Text.SetFontObject then
+        dropdown.Text:SetFontObject(ns.Widgets.getAlwaysLookAlikeFont("GameFontHighlightSmall"))
     end
-    y = math.max(y, top + 26)
+    if dropdown.OverrideText then
+        dropdown:OverrideText(formatLanguage(chosen))
+    end
+    dropdown:Show()
+    y = y + 28
     local noteHeight = State.detail:addText(
         chosen.note,
         PADDING,
@@ -1364,36 +1363,8 @@ local function addAbout(y)
             NOTE
         ) + 6
     end
-    -- Every other addon OneMoreQuest works with now: those it reads from, translates or narrates with, and
-    -- makes room for (Integrations\), each with what it brings
-    y = addSettingsHeading(y, ns.L("Works with"))
-    local integrations = {}
-    for _, integration in ipairs(ns.Integrations.describe()) do
-        integrations[#integrations + 1] = integration
-    end
-    table.sort(integrations, function(first, second)
-        return first.label < second.label
-    end)
-    if #integrations == 0 then
-        y = addBody(y, ns.L("No other addon OneMoreQuest works with is on."), NOTE) + 6
-    end
-    local integrationWidth = State.detail.width - 2 * PADDING
-    for _, integration in ipairs(integrations) do
-        State.detail:addText(
-            integration.label,
-            PADDING,
-            y,
-            { font = "GameFontNormal", color = COLORS.gold, width = integrationWidth, isSingleLine = true }
-        )
-        local noteHeight = State.detail:addText(integration.text, PADDING, y + 17, {
-            font = "GameFontHighlightSmall",
-            color = NOTE,
-            width = integrationWidth,
-        })
-        y = y + 17 + noteHeight + 10
-    end
-    y = y + 4
-    y = addSettingsHeading(y, ns.L("Credits"))
+    -- (The other addons OneMoreQuest works with have a page of their own: Integrations)
+    y = addSettingsHeading(y + 4, ns.L("Credits"))
     y = addBody(
         y,
         ns.L(
@@ -1655,19 +1626,19 @@ local function drawSettingsSections()
     return y + 6
 end
 
--- The settings and the chronicle take the window alike: their sections (chapters) in the list's place under the
--- tabs, which stay as the way back, the page beside them, and the quests' other controls put aside. Their shared
--- steps:
+-- The settings and the chronicle take the window alike: a narrow list of sections (chapters) under the way back to
+-- the quests (the tab left for them, in the tab row's place), the page beside them with the room the list gave up,
+-- and the quests' other controls put aside. Their shared steps:
 
----The list and the page where the quests have them, so nothing moves between the views; the page at its width
----beside the scroll bar (its controls are laid out for it); no place on the map is named meanwhile.
+---The list narrowed to the sections' room, and the page given the rest at its width beside the scroll bar (its
+---controls are laid out for it); no place on the map is named meanwhile.
 local function placeSectionsBesidePage()
-    State.frame.placeSplit(Style.LIST_WIDTH, 0, 0, State.pageBottom)
+    State.frame.placeSplit(Style.SECTIONS_WIDTH, 0, 0, State.pageBottom)
     State.frame.setPageWide(false)
     State.shownPlace, State.shownTurnInPlace = nil, nil
 end
 
----Anchors the list from under the tabs to the window's foot: no search over it.
+---Anchors the list from under the way back to the window's foot: no search over it.
 local function placeSectionsList()
     State.list.frame:SetPoint("TOPLEFT", State.frame, "TOPLEFT", 6, -Style.LIST_TOP)
     State.list.frame:SetPoint("BOTTOMLEFT", State.frame, "BOTTOMLEFT", 6, 6)
@@ -1677,7 +1648,7 @@ end
 ---scroll. So it is drawn at the width with the strip first, then without it when nothing scrolls.
 ---@param draw function Draws the list and the page on their cleared canvases
 local function drawSectionsAndPage(draw)
-    local listWidth = Style.LIST_WIDTH - 6
+    local listWidth = Style.SECTIONS_WIDTH - 6
     for _, width in ipairs({ listWidth + ns.Widgets.SCROLL_BAR_WIDTH - 1, listWidth }) do
         State.list:setWidth(width)
         State.list:clear()
@@ -1689,8 +1660,8 @@ local function drawSectionsAndPage(draw)
     end
 end
 
----The search and the quest buttons stand aside while the settings or the chronicle are shown (the settings' Reset
----button is the views' own: each shows or hides it). The tabs stay, none lit: a click on one goes back to it.
+---The search, the tabs and the quest buttons stand aside while the settings or the chronicle are shown (the settings'
+---Reset button is the views' own: each shows or hides it). In the tabs' place, over the sections: the way back.
 local function hideQuestControls()
     for _, control in ipairs({
         State.frame.search,
@@ -1712,9 +1683,9 @@ local function hideQuestControls()
         control:Hide()
     end
     for _, control in ipairs({ State.frame.status, State.frame.tabRowFill, State.frame.tabRowRule }) do
-        control:Show()
+        control:Hide()
     end
-    ns.LogTabRow.update()
+    ns.LogTabRow.showBack(Style.SECTIONS_WIDTH)
 end
 
 local function drawSettingsSectionsAndPage()

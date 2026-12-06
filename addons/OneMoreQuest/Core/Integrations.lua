@@ -675,18 +675,3 @@ function Integrations.setOrder(kindName, ids)
     ns.settings.integrationOrder[kindName] = ids
     Integrations.handleChange()
 end
-
----@return { label: string, text: string, state: string }[] integrations The integrations whose addon is loaded, for
----the About page: each one's name, what it brings, and anything the player should know now
-function Integrations.describe()
-    local described = {}
-    for _, integration in ipairs(integrations) do
-        local state = Integrations.getState(integration)
-        if integration.about and state ~= "waiting" and state ~= "absent" and state ~= "replaced" then
-            local status = Integrations.getStatus(integration)
-            local text = Integrations.getAbout(integration) .. (status and (" " .. status) or "")
-            described[#described + 1] = { label = integration.label, text = text, state = state }
-        end
-    end
-    return described
-end

@@ -39,7 +39,7 @@ local TAB_DUNGEONS = Style.TAB_DUNGEONS
 local DungeonsTab = ns.LogDungeonsTab
 local BACK_STRIP_HEIGHT = 24 -- over the page in the list's place: the way back to the list
 -- (the spellbook's page-back arrow: in every client, the game's own look for "back")
-local BACK_ARROW_MARKUP = "|TInterface\\Buttons\\UI-SpellbookIcon-PrevPage-Up:22:22:-4:0|t"
+local BACK_ARROW_MARKUP = Style.BACK_ARROW_MARKUP
 local NARROW_WIDTH = LIST_WIDTH + 4 -- the window with a controller: one pane, as wide as the list
 local PAGE_BOTTOM_NARROW = 3 -- with a controller the page runs to the window's foot: no bar of buttons under it
 
@@ -917,6 +917,20 @@ local function setWindowScripts()
             Log.endAlone()
         end
     end)
+    -- The map fades as the player moves, unless the mouse is over it (the game's mapFade; OpenMap and Leatrix Maps
+    -- have their own), and the window, the map's child, fades with it: the mouse over the window is not over the
+    -- map. Under the mouse the window stays solid then, to be read on the way. The map's fading is left alone.
+    local FADED_BELOW = 0.99
+    local isHeldSolid = false
+    if State.frame.SetIgnoreParentAlpha then
+        State.frame:SetScript("OnUpdate", function(self)
+            local isHeld = WorldMapFrame:GetAlpha() < FADED_BELOW and self:IsMouseOver() == true
+            if isHeld ~= isHeldSolid then
+                isHeldSolid = isHeld
+                self:SetIgnoreParentAlpha(isHeld)
+            end
+        end)
+    end
     -- Made taller or shorter with the map it stands beside: drawn again a moment later (once for a whole drag), so
     -- the page's scrolling, its scroll bar and whether it needs one follow the new height
     local SIZE_REDRAW_SECONDS = 0.1
@@ -1151,6 +1165,7 @@ local function definePagePlacement(pageLeft)
     ---Moves the line between the list and the page: a narrower list gives the page its room. The page's right edge,
     ---its scroll bar and the window stay where they are, unless shifted: the controller's one pane has the page
     ---where the list was (no list, shifted left by the list's width).
+    ---@param listWidth number 0 for the page in the list's place, which hides the list: it keeps its width
     ---@param topInset number? Room kept over the page (the controller's way back to the list), 0 when left out
     ---@param shift number? How far the page's right edge moves (left: negative), 0 when left out
     ---@param bottom number? Where the page ends above the window's foot: over the bar of buttons (BAR_HEIGHT, when
@@ -1158,6 +1173,12 @@ local function definePagePlacement(pageLeft)
     function State.frame.placeSplit(listWidth, topInset, shift, bottom)
         topInset, shift, bottom = topInset or 0, shift or 0, bottom or BAR_HEIGHT
         local newPageLeft = listWidth + 2
+        -- The list at its own width, whether or not the line moves: the settings and the chronicle, at the same
+        -- split, widen their sections over the scroll bar's strip, and back on the quests the list stayed that
+        -- wide, its scroll bar pushed out of sight.
+        if listWidth > 0 and State.list.width ~= listWidth - 6 - ns.Widgets.SCROLL_BAR_WIDTH then
+            State.list:setWidth(listWidth - 6)
+        end
         if
             State.frame.pageLeft == newPageLeft
             and State.frame.pageTopInset == topInset
@@ -1169,9 +1190,6 @@ local function definePagePlacement(pageLeft)
         end
         State.frame.pageLeft, State.frame.pageTopInset, State.frame.pageShift, State.frame.pageBottom =
             newPageLeft, topInset, shift, bottom
-        if listWidth > 0 then
-            State.list:setWidth(listWidth - 6) -- (the page in the list's place hides the list: it keeps its width)
-        end
         if State.frame.placeScrollBar then
             State.frame.placeScrollBar(topInset, shift + (State.frame.pageStretch or 0), bottom)
         end
@@ -1342,6 +1360,12 @@ function Log.create()
     definePagePlacement(pageLeft)
     createBarButtons()
     State.toggleButton = CreateFrame("Frame", nil, UIParent) -- owns the quest log key's binding
+    -- What the key presses where the player chose the window by itself (Log.applyBinding): a button the game finds
+    -- by its name
+    local keyButton = CreateFrame("Button", "OneMoreQuestLogKey", UIParent)
+    keyButton:SetScript("OnClick", function()
+        Log.toggleAlone()
+    end)
     Log.hookMapClicks()
 end
 
@@ -1592,8 +1616,11 @@ function Log.openMapAfterCombat()
         Log.endAlone()
         return
     end
+    if ns.settings.logKeyOpens == "alone" then
+        return -- (by itself is where the player wants it: the map is not brought out)
+    end
     local questId = aloneQuestId
-    ns.MapDock.open() -- (the map's showing docks the window: setDocked)
+    ns.MapDock.openMap() -- (the map's showing docks the window: setDocked)
     if questId and Log.isOpen() then
         Log.selectQuest(questId)
     end
@@ -1982,7 +2009,29 @@ followMap = function(uiMapId, isOwn)
 end
 
 function Log.toggle()
-    ns.MapDock.toggle()
+    if ns.settings.logKeyOpens == "alone" then
+        Log.toggleAlone()
+    else
+        ns.MapDock.toggle()
+    end
+end
+
+---The quest log key where the player chose the window by itself: opens the window without the map and closes it
+---again. With the map open the window is the map's, as ever: the key then closes it with its map, or brings it out
+---beside a map that shows without it.
+function Log.toggleAlone()
+    local map = WorldMapFrame
+    if State.isAlone and State.frame:IsShown() then
+        State.frame:Hide() -- (its OnHide ends its standing alone)
+    elseif map and map:IsShown() then
+        if Log.isOpen() then
+            Log.closeWindow()
+        else
+            ns.MapDock.openMap()
+        end
+    else
+        Log.openAlone(Log.getSelectedQuestId())
+    end
 end
 
 ---Shows a zone's own page on the My quests tab.
@@ -2143,8 +2192,8 @@ function Log.showDungeon(dungeonId, questId)
     State.selectedDungeonId = dungeon and dungeon.areaId or nil
     selectedQuestIds[TAB_DUNGEONS] = questId or (State.selectedDungeonId and -State.selectedDungeonId) or nil
     State.scrollTargetQuestId = selectedQuestIds[TAB_DUNGEONS]
-    if questId then
-        Log.spreadOpenedPage() -- (a dungeon by itself unfolds its quests in the list: they are what is wanted)
+    if selectedQuestIds[TAB_DUNGEONS] then
+        Log.spreadOpenedPage() -- (the dungeon's page, or its quest's, is what is wanted: in the one pane, over the list)
     end
     ns.MapDock.open()
     Log.refresh()
@@ -2236,6 +2285,8 @@ end
 ---Makes the quest log key do exactly what the map key does, or gives it back. The key is pointed at the
 ---game's own map command, not at addon code, because the game refuses to let an addon open the map during
 ---combat. Key bindings cannot change in combat either, so Core calls this again when combat ends.
+---Where the player chose the window by itself, the key presses this addon's own button instead (Log.toggleAlone):
+---the window is no window of the game's, so it opens in a fight too.
 function Log.applyBinding()
     if not State.toggleButton or InCombatLockdown() then
         return
@@ -2245,7 +2296,11 @@ function Log.applyBinding()
         return
     end
     for _, key in ipairs({ GetBindingKey("TOGGLEQUESTLOG") }) do
-        SetOverrideBinding(State.toggleButton, false, key, "TOGGLEWORLDMAP")
+        if ns.settings.logKeyOpens == "alone" and SetOverrideBindingClick then
+            SetOverrideBindingClick(State.toggleButton, false, key, "OneMoreQuestLogKey")
+        else
+            SetOverrideBinding(State.toggleButton, false, key, "TOGGLEWORLDMAP")
+        end
     end
 end
 

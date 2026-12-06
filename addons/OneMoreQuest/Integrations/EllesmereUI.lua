@@ -3,7 +3,8 @@ local addonName, ns = ...
 -- EllesmereUI's nameplates (folder EllesmereUINameplates): it draws plates of its own over the game's and hides the
 -- game's unit frame, so OneMoreQuest's quest lines and icons, on the game's plate, would never show. As a
 -- "nameplates" provider (NameplateAnchors.lua) it says where its own plate's parts are: the plate, its health bar
--- (a StatusBar) and its name. It keeps its enemy plates by unit in EllesmereNameplates_NS.plates; a friendly or
+-- (a StatusBar), its name, and its cast bar (plate.cast, which it shows under the health bar while the creature
+-- casts: the quest lines under the bar make way for it). It keeps its enemy plates by unit in EllesmereNameplates_NS.plates; a friendly or
 -- name-only plate it does not keep there stays the game's. Registered through OneMoreQuest's public API, as
 -- EllesmereUI itself could (docs/API.md).
 
@@ -43,7 +44,7 @@ ns.PublicAPI.getOwnInterface().RegisterIntegration({
                 if type(plate) ~= "table" or not plate:IsShown() then
                     return nil
                 end
-                answer.frame, answer.bar, answer.name = plate, plate.health, plate.name
+                answer.frame, answer.bar, answer.name, answer.under = plate, plate.health, plate.name, plate.cast
                 return answer
             end,
             start = watchPlates,

@@ -1216,3 +1216,19 @@ test("a kill counted keeps every other quest's entry and worth; the quest that m
     expectEqual(ns.Model.composeEntry(302, player) ~= first302, true, "a loud redraw forgets them all")
     ns.frameNumber = 0
 end)
+
+test("a creature the loot records give an item once in thousands of kills is not one to kill for it", function()
+    local ns = createAddon()
+    local savedChance, savedDroppedBy = ns.Database.getItemDropChance, ns.Drops.isDroppedBy
+    local chanceByNpcId = { [1995] = 0.00042, [1998] = 0.35, [1999] = 0.0004 }
+    ns.Database.getItemDropChance = function(_, npcId)
+        return chanceByNpcId[npcId]
+    end
+    ns.Drops.isDroppedBy = function(_, npcId)
+        return npcId == 1999
+    end
+    expectEqual(ns.Drops.isHuntedFrom(5465, 1995), false, "the owl with a spider's leg: noise in the records")
+    expectEqual(ns.Drops.isHuntedFrom(5465, 1998), true, "the spider that drops it")
+    expectEqual(ns.Drops.isHuntedFrom(5465, 1999), true, "a rare one the database names as a source stays")
+    ns.Database.getItemDropChance, ns.Drops.isDroppedBy = savedChance, savedDroppedBy
+end)

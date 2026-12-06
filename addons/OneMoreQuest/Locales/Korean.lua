@@ -90,9 +90,7 @@ ns.Locale.add("ko", {
     ["you can make it if you know the recipe (skill %d)"] = "제조법을 알면 만들 수 있음(숙련도 %d)",
     ["Too old for OneMoreQuest (%s): update QuestieDB; quests for other races and classes may show."] = "OneMoreQuest에 쓰기에는 너무 오래된 버전입니다(%s). QuestieDB를 업데이트하세요. 다른 종족과 직업의 퀘스트가 표시될 수 있습니다.",
     ["%s: it reads its raw data, which is slower. Install a QuestieDB release."] = "%s: 원본 데이터를 읽고 있어 느립니다. QuestieDB 정식 릴리스를 설치하세요.",
-    -- The About page's list of addons OneMoreQuest works with
-    ["Works with"] = "연동 애드온",
-    ["No other addon OneMoreQuest works with is on."] = "OneMoreQuest와 연동되는 애드온이 켜져 있지 않습니다.",
+    -- What an integration's row says of it now
     ["In use."] = "사용 중입니다.",
     ["Used while OneMoreQuest is in %s."] = "OneMoreQuest 언어가 %s일 때 사용합니다.",
     ["Switched off in its own settings."] = "해당 애드온의 설정에서 꺼져 있습니다.",
@@ -111,7 +109,11 @@ ns.Locale.add("ko", {
     ["%s: MapUtils draws quest givers and turn-ins on the map too, so you would see them twice.\n\nTurn off MapUtils' quest givers and turn-ins? Its other icons stay."] = "%s: MapUtils도 지도에 퀘스트 NPC와 완료 지점을 그려 두 번 보이게 됩니다.\n\nMapUtils의 퀘스트 NPC와 완료 지점 표시를 끌까요? 다른 아이콘은 그대로 둡니다.",
     ["Turn them off"] = "끄기",
     ["MapUtils' quest givers and turn-ins are off; they leave the map as it is drawn again."] = "MapUtils의 퀘스트 NPC와 완료 지점 표시를 껐습니다. 지도를 다시 그리면 사라집니다.",
-    ["Quest marks show on every zone in view on its joined-up map, not only the zone under it."] = "통합 지도에서 현재 지역뿐 아니라 보이는 모든 지역에 퀘스트 표시가 나타납니다.",
+    ["Quest marks show on every zone in view on its joined-up map, not only the zone under it. Its own quest icons would double OneMoreQuest's: OneMoreQuest asks once whether to turn them off."] = "통합 지도에서 현재 지역뿐 아니라 보이는 모든 지역에 퀘스트 표시가 나타납니다. OpenMap 자체 퀘스트 아이콘은 OneMoreQuest의 표시와 겹치므로, OneMoreQuest가 끌지 한 번 묻습니다.",
+    ["Its quest icons are on."] = "퀘스트 아이콘 표시가 켜져 있습니다.",
+    ["Its quest icons are off."] = "퀘스트 아이콘 표시가 꺼져 있습니다.",
+    ['%s: OpenMap draws an icon for every quest in your log on the zones around, so you would see tracked quests twice, and untracked ones vanish as you zoom in on them.\n\nTurn off OpenMap\'s "Quests from every zone"? Its other icons stay.'] = '%s: OpenMap이 주변 지역에 퀘스트 목록의 모든 퀘스트 아이콘을 그려, 추적 중인 퀘스트는 두 번 보이고 추적하지 않는 퀘스트는 확대하면 사라집니다.\n\nOpenMap의 "모든 지역의 퀘스트"를 끄시겠습니까? 다른 아이콘은 그대로 유지됩니다.',
+    ["OpenMap's quest icons are off; they leave the map as it is drawn again."] = "OpenMap의 퀘스트 아이콘 표시를 껐습니다. 지도를 다시 그리면 사라집니다.",
     ["Auction prices for rewards and drops, in the quests' worth (the Use auction prices setting)."] = "보상과 드랍 아이템의 경매장 시세를 퀘스트 가치에 반영합니다(경매장 시세 사용 설정).",
     ["Drop rates of quest items: how many kills an item takes, and your luck so far."] = "퀘스트 아이템 드랍 확률: 아이템 하나에 필요한 처치 수와 지금까지의 운.",
     ["Learned from your runs: the quest database does not know this dungeon yet, so only the quests you picked up, worked on or handed in inside are listed. More may be done here. The QuestieTrace addon helps the database learn it."] = "직접 공략하며 기록한 내용입니다. 퀘스트 데이터베이스가 아직 이 던전을 모르므로, 안에서 수락하거나 진행하거나 완료한 퀘스트만 표시합니다. 이곳에서 할 수 있는 퀘스트가 더 있을 수 있습니다. QuestieTrace 애드온이 데이터베이스 학습을 돕습니다.",

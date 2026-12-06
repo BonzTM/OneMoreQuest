@@ -493,4 +493,5 @@ ns.Locale.add("ko", {
     ["From %s"] = "제공: %s",
     ["Starts from %s"] = "시작: %s",
     ["Use it from the button by the tracker, or your bags"] = "추적기 옆 버튼이나 가방에서 사용하세요",
+    ["Use it from your bags; track the quest for a button by the tracker"] = "가방에서 사용하세요. 퀘스트를 추적하면 추적기 옆에 버튼이 생깁니다",
 })

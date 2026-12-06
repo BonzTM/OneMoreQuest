@@ -7,16 +7,41 @@ What changed in each version of OneMoreQuest. A release takes its notes from its
 **New**
 
 - OneMoreQuest speaks Korean (한국어): on a Korean client it starts in Korean, and Settings, About, Language switches between it and English or Czech. Quests, places, people and items keep the names the game gives them; dates read as Korean writes them (2026년 11월 17일 화요일). Korean is offered only on a Korean client, whose fonts have Hangul.
-- A quest's page now shows the quest's objective text, the same paragraph the game's own quest log shows, under "What it asks" above the To do list. Spoiler settings don't hide it.
+- A quest's page now shows the quest's objective text, the same paragraph the game's own quest log shows, under "What it asks" above the To do list. Spoiler settings don't hide it. Thanks to BonzTM.
+
+- The game's own markers for your quests, with OneMoreQuest's quests to pick up: Settings, Map and minimap, Quests in your log, The game's markers. OneMoreQuest then draws nothing for the quests in your log on the map or the minimap and still shows the "!" of quests you can pick up. Thanks to the player who asked.
+
+- The tracker marks the quests whose area you stand in: a blue bar at the left of the quest, while you stand where the game says its objectives are. Settings, Tracker, Mark the quests whose area you stand in. Thanks to the player who asked.
+
+- The quest log without the map: Settings, Quest window, The quest log key opens, The quest log by itself. The key then opens and closes the quest window alone, where you dragged it, and a quest clicked in it or in the tracker opens its page there, with no map; the map's key still opens the map with the quest log beside it. Thanks to the player who asked.
+
+- The tracker as one list: Settings, Tracker, Group by zone, off. Every quest you track is then listed together, without the zones' headings, in the order you chose (as tracked, nearest, by level, most done); the Here filter still keeps only the quests of the zone you are in. Thanks to the player who asked.
+
+- A click on a reward on a quest's page does what it does in the game's own quest log: with Ctrl the item is tried on in the dressing room, with Shift it is linked in chat.
+
+- When you hand in the quest in focus, the nearest quest you track takes the focus. Switch it off in Settings, Tracker, Focus the nearest quest when one is done.
 
 **Changed**
 
-- Settings and the Chronicle keep the My quests, Available and Dungeons tabs at the top of the window: click one to go straight back to it. The window keeps the quest log's shape too, so nothing jumps as you switch, and pages that are narrower now lay out to fit (the Chronicle's zones one to a row, the border and colour choices on two rows).
+- Settings and the Chronicle have a way back at the top of their list: the tab you came from ("My quests 28/40") after a back arrow. Click it to go straight back to your quests.
+- Settings, About no longer lists the addons OneMoreQuest works with: they have their own page, Settings, Integrations, where each can be switched off too.
 
 **Fixed**
 
+- With EllesmereUI's nameplates, the quest lines under a creature's health bar no longer lie over its cast bar: while the creature casts they move under the cast bar, and back when it is done. Thanks to IceSentry for the report.
+- In the gamepad interface, a click on a quest, a zone or a place turns the open map to it again (outside a fight). The map is turned by the game itself, so the controller's actions keep working.
+- The quest window no longer fades under your mouse: when the map fades as you move, the window stays solid while the mouse is over it, so a quest can be read on the way.
+- With quest details on a page of their own, a click on a dungeon opens its page again; it only turned the map to the dungeon's entrance.
+- A quest's item button no longer stands off the screen when the tracker is at the screen's left edge: it stands at the tracker's right there. A quest's page promises the button by the tracker only for a quest you track; for one you do not, it says to use the item from your bags, or to track the quest.
+- A creature is no longer marked for a quest item it all but never drops: Strigid Owls showed "0.0% Small Spider Leg" on their nameplates and tooltips. A rate under 0.1% in the loot records is noise, unless the quest database names the creature as a source.
+- The quest log's button on the micro menu, and a macro's /click of it, closes the map and the quest window again; it only ever opened them.
+- A quest done outside that leads into a dungeon's chain has the dungeon quests' colour and icon, on the map and in the lists, as the dungeon's own quests do.
+- A creature's tooltip no longer says its quest twice: where OneMoreQuest lists what a creature gives your quests, the game's own quest lines are left out. The count now comes first, as the game writes it: "0/4 Jumbo Crawfish Shell". Switch OneMoreQuest's lines off (Settings, Kills and profit, Quest drops on their tooltips) and the game's are back. Thanks to IceSentry for the report.
+- A quest that asks for a profession shows among the quests to pick up as soon as your skill reaches what it asks, not only at the next thing that redraws the lists. Thanks to the player who reported it.
+- No more "stack overflow" errors at every step when another addon has put thousands of frames on the minimap: such a minimap is no longer looked through for pins to keep clear of. Thanks to the player who reported it.
 - The My quests, Available and Dungeons tabs no longer stay gone after you close Settings or the Chronicle, or go back from a quest's page with quest details on a page of their own, until a /reload. Thanks to the player who reported it.
-- With quest details on a page of their own, the top of a quest's page is no longer hidden behind its header.
+- With quest details on a page of their own, the top of a quest's page is no longer hidden behind its header. Thanks to BonzTM for the fix.
+- With OpenMap, quests you do not track no longer show on the zones around and vanish as you click or zoom in on them, and tracked ones no longer show twice: those were OpenMap's own quest icons (its "Quests from every zone"). OneMoreQuest asks once whether to turn them off; OpenMap's other icons stay.
 
 ## 0.20.1
 

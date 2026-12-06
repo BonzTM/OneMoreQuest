@@ -366,7 +366,11 @@ local function addQuestItem(y, entry)
         y + 3,
         { font = "QuestFont", color = COLORS.ink, width = width - size - 8, isSingleLine = true }
     )
-    State.detail:addText(ns.L("Use it from the button by the tracker, or your bags"), textLeft, y + 5 + nameHeight, {
+    -- (its button stands by the tracker only for a quest that is tracked: the page does not promise one otherwise)
+    local howText = ns.QuestState.isWatched(entry.questId)
+            and ns.L("Use it from the button by the tracker, or your bags")
+        or ns.L("Use it from your bags; track the quest for a button by the tracker")
+    State.detail:addText(howText, textLeft, y + 5 + nameHeight, {
         font = "GameFontHighlightSmall",
         color = COLORS.softInk,
         width = width - size - 8,

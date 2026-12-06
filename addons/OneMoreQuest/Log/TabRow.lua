@@ -6,6 +6,8 @@ local CreateFrame = ns.CreateFrame -- (Core: frames made inside an open gamepad 
 -- log's ?, the ! of quests to pick up, the dungeon's swirl) and its count in the corner (the log's size). The open tab
 -- is in full colour, the others dimmed; no frame round any of them. With a controller, LB and RB stand at the
 -- row's two ends (they step from tab to tab).
+-- Over the settings and the chronicle, whose sections are narrower than three tabs, the row is one way back instead:
+-- the tab left for them, named after the game's back arrow, with its count.
 local TabRow = {}
 ns.LogTabRow = TabRow
 
@@ -20,6 +22,7 @@ local TAB_HINT_SIZE = 26 -- the controller's shoulder buttons, as the game's Gam
 -- edge), its top, the tabs' height
 local ROW = { left = 3, right = LIST_WIDTH + 1, top = 3, tabHeight = LIST_TOP - 3 }
 local FLAT_BUTTONS_ROOM = 46 -- with the flat border, its settings and close buttons stand at the row's right end
+local FLAT_BACK_ROOM = 76 -- and over the settings and the chronicle, the chronicle's button with them: the way back ends before all three
 local PICTURE_FROM = 0.25 -- where in the Group Finder's wide picture a tab's slice starts
 local DIMMED = { tint = 0.62, desaturation = 0.45 } -- a tab not open
 local ROW_FILL = { 0.05, 0.04, 0.03 }
@@ -29,6 +32,8 @@ local COUNT_COLOUR, FULL_COLOUR, NEARLY_FULL_COLOUR = "ffd200", "ff9a7a", "ffb84
 -- stand at its ends, which tab is lit
 local shown = { tabsKey = nil, isPad = false, litTab = nil }
 local tabHints -- LB and RB, made the first time a controller is used
+local selectTab -- opens a tab, as a click on it does (TabRow.create)
+local backButton -- the one way back over the settings and the chronicle, made the first time either is shown
 
 local function createFill(parent, layer, color)
     local fill = parent:CreateTexture(nil, layer)
@@ -83,6 +88,7 @@ end
 ---@param handleSelect fun(tabIndex: number) Opens a tab, as a click on it does
 function TabRow.create(handleSelect)
     local frame = State.frame
+    selectTab = handleSelect
     frame.tabRowFill = createFill(frame, "BORDER", ROW_FILL)
     frame.tabRowFill:SetPoint("TOPLEFT", frame, "TOPLEFT", 3, -3)
     frame.tabRowFill:SetPoint("BOTTOMRIGHT", frame, "TOPLEFT", LIST_WIDTH + 1, -LIST_TOP)
@@ -209,15 +215,16 @@ local function lightTab(button, isOpen)
 end
 
 ---The row as the tab just drawn leaves it: the tabs shown and placed, the open one lit, each named with its count.
----Over the settings and the chronicle the tabs stay, none lit: a click on one goes back to it.
 ---@param tabCount number? The open tab's count, just drawn
 function TabRow.update(tabCount)
     local frame, selectedTab = State.frame, State.selectedTab
+    TabRow.hideBack()
+    ns.WindowBorder.setListWidth(LIST_WIDTH)
     if tabCount then
         frame.tabCounts[selectedTab] = tabCount
     end
     placeTabs()
-    local litTab = State.view == "quests" and selectedTab or nil
+    local litTab = selectedTab
     local isLitChanged = shown.litTab ~= litTab
     shown.litTab = litTab
     for tabIndex, button in ipairs(frame.tabs) do
@@ -241,4 +248,56 @@ function TabRow.hide()
         button:Hide()
     end
     shown.tabsKey = nil
+end
+
+---The way back's button, made the first time the settings or the chronicle are shown: the row's dark ground with the
+---rule under it, the tab's name at its left and its count at its right.
+local function createBack()
+    local frame = State.frame
+    local button = CreateFrame("Button", nil, frame)
+    button:SetPoint("TOPLEFT", frame, "TOPLEFT", ROW.left, -ROW.top)
+    button:SetHeight(ROW.tabHeight)
+    createFill(button, "BORDER", ROW_FILL):SetAllPoints(button)
+    createFill(button, "HIGHLIGHT", { 1, 1, 1, 0.08 }):SetAllPoints(button)
+    local rule = createFill(button, "ARTWORK", COLORS.rule)
+    rule:SetPoint("TOPLEFT", button, "BOTTOMLEFT", 0, 0)
+    rule:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 0, -1)
+    button.label = ns.Widgets.createFontString(button, "OVERLAY", "GameFontNormal")
+    button.label:SetPoint("LEFT", button, "LEFT", 8, 0)
+    button.label:SetWordWrap(false)
+    button.count = ns.Widgets.createFontString(button, "OVERLAY", "GameFontNormalSmall")
+    button.count:SetPoint("RIGHT", button, "RIGHT", -8, 0)
+    button:SetScript("OnClick", function()
+        selectTab(State.selectedTab)
+    end)
+    backButton = button
+    frame.sectionsBack = button -- (where the window's scenarios find it)
+    return button
+end
+
+---The row as one way back, over the settings' sections or the chronicle's chapters: the tab left for them, a click
+---going back to it. The tabs themselves are put away (three of them are wider than the sections).
+---@param width number The sections' side, which the button spans
+function TabRow.showBack(width)
+    TabRow.hide()
+    local button = backButton or createBack()
+    local tabIndex = State.selectedTab
+    -- (with the flat border, its buttons stand at the row's right end, here as over the tabs)
+    local isFlat = ns.settings.windowBorder == "flat"
+    ns.WindowBorder.setListWidth(width)
+    local key = table.concat({ width, tostring(isFlat), ns.L(TAB_LABELS[tabIndex]), composeCount(tabIndex) or "" }, "|")
+    if shown.backKey ~= key then
+        shown.backKey = key
+        button:SetWidth(width - ROW.left + 1 - (isFlat and FLAT_BACK_ROOM or 0))
+        button.label:SetText(Style.BACK_ARROW_MARKUP .. ns.L(TAB_LABELS[tabIndex]))
+        button.count:SetText(composeCount(tabIndex) or "")
+    end
+    button:Show()
+end
+
+---Puts the way back away: the tabs are the row again.
+function TabRow.hideBack()
+    if backButton and backButton:IsShown() then
+        backButton:Hide()
+    end
 end

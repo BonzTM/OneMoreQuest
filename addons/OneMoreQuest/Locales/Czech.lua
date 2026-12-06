@@ -94,9 +94,7 @@ ns.Locale.add("cs", {
     ["you can make it if you know the recipe (skill %d)"] = "vyrobíš ho, pokud znáš recept (skill %d)",
     ["Too old for OneMoreQuest (%s): update QuestieDB; quests for other races and classes may show."] = "Na OneMoreQuest je moc starý (%s): aktualizuj QuestieDB; můžou se ukazovat questy pro jiné rasy a classy.",
     ["%s: it reads its raw data, which is slower. Install a QuestieDB release."] = "%s: čte svá surová data, což je pomalejší. Nainstaluj vydanou verzi QuestieDB.",
-    -- The About page's list of addons OneMoreQuest works with
-    ["Works with"] = "Spolupracuje s",
-    ["No other addon OneMoreQuest works with is on."] = "Žádný addon, se kterým OneMoreQuest spolupracuje, není zapnutý.",
+    -- What an integration's row says of it now
     ["In use."] = "Používá se.",
     ["Used while OneMoreQuest is in %s."] = "Používá se, když je OneMoreQuest v jazyce %s.",
     ["Switched off in its own settings."] = "Vypnutý ve vlastním nastavení.",
@@ -115,7 +113,11 @@ ns.Locale.add("cs", {
     ["%s: MapUtils draws quest givers and turn-ins on the map too, so you would see them twice.\n\nTurn off MapUtils' quest givers and turn-ins? Its other icons stay."] = "%s: MapUtils kreslí na mapu také questgivery a odevzdávání, takže bys je viděl dvakrát.\n\nVypnout questgivery a odevzdávání v MapUtils? Jeho ostatní ikony zůstanou.",
     ["Turn them off"] = "Vypnout je",
     ["MapUtils' quest givers and turn-ins are off; they leave the map as it is drawn again."] = "Questgiveři a odevzdávání v MapUtils jsou vypnutí; z mapy zmizí, až se znovu vykreslí.",
-    ["Quest marks show on every zone in view on its joined-up map, not only the zone under it."] = "Značky questů se na jeho spojené mapě ukazují ve všech zónách v záběru, ne jen v té pod ní.",
+    ["Quest marks show on every zone in view on its joined-up map, not only the zone under it. Its own quest icons would double OneMoreQuest's: OneMoreQuest asks once whether to turn them off."] = "Značky questů se na jeho spojené mapě ukazují ve všech zónách v záběru, ne jen v té pod ní. Jeho vlastní ikony questů by zdvojily ty z OneMoreQuestu: OneMoreQuest se jednou zeptá, jestli je vypnout.",
+    ["Its quest icons are on."] = "Jeho ikony questů jsou zapnuté.",
+    ["Its quest icons are off."] = "Jeho ikony questů jsou vypnuté.",
+    ['%s: OpenMap draws an icon for every quest in your log on the zones around, so you would see tracked quests twice, and untracked ones vanish as you zoom in on them.\n\nTurn off OpenMap\'s "Quests from every zone"? Its other icons stay.'] = "%s: OpenMap kreslí v okolních zónách ikonu pro každý quest v tvém logu, takže bys sledované questy viděl dvakrát a nesledované zmizí, jakmile si je přiblížíš.\n\nVypnout v OpenMap „Questy ze všech zón“? Jeho ostatní ikony zůstanou.",
+    ["OpenMap's quest icons are off; they leave the map as it is drawn again."] = "Ikony questů v OpenMap jsou vypnuté; z mapy zmizí, až se znovu vykreslí.",
     ["Auction prices for rewards and drops, in the quests' worth (the Use auction prices setting)."] = "Aukční ceny odměn a dropů v hodnotě questů (nastavení Používat ceny z aukce).",
     ["Drop rates of quest items: how many kills an item takes, and your luck so far."] = "Šance na drop questových itemů: kolik killů item stojí a jaké máš zatím štěstí.",
     ["Learned from your runs: the quest database does not know this dungeon yet, so only the quests you picked up, worked on or handed in inside are listed. More may be done here. The QuestieTrace addon helps the database learn it."] = "Naučeno z tvých runů: databáze questů tenhle dungeon ještě nezná, takže jsou tu jen questy, které jsi uvnitř vzal, plnil nebo odevzdal. Může jich tu být víc. Addon QuestieTrace pomáhá databázi ho naučit.",

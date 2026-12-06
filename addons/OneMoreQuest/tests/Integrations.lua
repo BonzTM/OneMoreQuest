@@ -160,14 +160,9 @@ test("Spoken's place story and its tab stand beside the docked window, not over 
     _G.SpokenPlacesPanel, _G.SpokenPlacesPanelToggle = nil, nil
 end)
 
----@return table? line The About page's line of an integration, by its name
-local function describeLabel(ns, label)
-    for _, integration in ipairs(ns.Integrations.describe()) do
-        if integration.label == label then
-            return integration
-        end
-    end
-    return nil
+---@return string status What an integration's row in the settings says of it now, by its id ("" when nothing)
+local function getStatusOf(ns, id)
+    return ns.Integrations.getStatus(ns.Integrations.get(id)) or ""
 end
 
 ---Registers an integration giving one kind: a provider with these functions, for that addon
@@ -302,7 +297,7 @@ test(
     end
 )
 
-test("the About page lists the addons OneMoreQuest works with now, and whether each is used", function()
+test("the integrations in play are those whose addon is loaded, and each says whether it is used", function()
     local ns = createAddon()
     _G.C_AddOns = _G.C_AddOns or {}
     _G.C_AddOns.IsAddOnLoaded = function(name)
@@ -312,8 +307,11 @@ test("the About page lists the addons OneMoreQuest works with now, and whether e
     ns.settings.language = "en"
     ns.QuestText.start()
     local labels = {}
-    for _, integration in ipairs(ns.Integrations.describe()) do
-        labels[#labels + 1] = integration.label
+    for _, integration in ipairs(ns.Integrations.getAll()) do
+        local state = ns.Integrations.getState(integration)
+        if integration.about and state ~= "waiting" and state ~= "absent" and state ~= "replaced" then
+            labels[#labels + 1] = integration.label
+        end
     end
     table.sort(labels)
     expectEqual(
@@ -321,20 +319,13 @@ test("the About page lists the addons OneMoreQuest works with now, and whether e
         "Questie (party), QuestieDB, Spoken Places, WoWF.cz",
         "the loaded addons OneMoreQuest has an integration for, and no others"
     )
-    local function describeWowf()
-        for _, integration in ipairs(ns.Integrations.describe()) do
-            if integration.label == "WoWF.cz" then
-                return integration
-            end
-        end
-    end
-    expectEqual(describeWowf().text:find(ns.L("In use."), 1, true), nil, "not used in English")
-    expectEqual(describeWowf().text:find("Čeština", 1, true) ~= nil, true, "it says when it is used: in Czech")
+    expectEqual(getStatusOf(ns, "WowfCZ"):find(ns.L("In use."), 1, true), nil, "not used in English")
+    expectEqual(getStatusOf(ns, "WowfCZ"):find("Čeština", 1, true) ~= nil, true, "it says when it is used: in Czech")
     ns.Locale.setLanguage("cs")
-    expectEqual(describeWowf().text:find(ns.L("In use."), 1, true) ~= nil, true, "in Czech: in use")
+    expectEqual(getStatusOf(ns, "WowfCZ"):find(ns.L("In use."), 1, true) ~= nil, true, "in Czech: in use")
     _G.WowfCZ_DB.enabled = false
     expectEqual(
-        describeWowf().text:find(ns.L("Switched off in its own settings."), 1, true) ~= nil,
+        getStatusOf(ns, "WowfCZ"):find(ns.L("Switched off in its own settings."), 1, true) ~= nil,
         true,
         "switched off in WoWF.cz: said so"
     )
@@ -405,9 +396,9 @@ test("QuestieDB's contract is checked, and its source mode shown, on the About l
     ns.Integrations.notify("moments", "onLoginSettled")
     expectEqual(#printed, 1, "too old: said once in chat")
     expectEqual(
-        describeLabel(ns, "QuestieDB").text:find("Too old for OneMoreQuest", 1, true) ~= nil,
+        getStatusOf(ns, "QuestieDB"):find("Too old for OneMoreQuest", 1, true) ~= nil,
         true,
-        "and on its About line"
+        "and on its row in the settings"
     )
     LibQuestieDB.RequireContract = function()
         return true
@@ -419,7 +410,7 @@ test("QuestieDB's contract is checked, and its source mode shown, on the About l
         end,
     }
     expectEqual(
-        describeLabel(ns, "QuestieDB").text:find("SOURCE MODE (Classic)", 1, true) ~= nil,
+        getStatusOf(ns, "QuestieDB"):find("SOURCE MODE (Classic)", 1, true) ~= nil,
         true,
         "source mode shown in its own words"
     )

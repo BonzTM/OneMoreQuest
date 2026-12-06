@@ -275,6 +275,14 @@ end
 -- What never changes of a quest's kind, kept once worked out: "event", "raid", "dungeon", "pvp", "repeatable", or false
 local fixedKinds = {}
 
+---@return string|false kind "dungeon" or "raid" for a quest done outside that only leads into one: a step before the
+---dungeon's own quest of its chain (the Witherbark cage's quest in the Hinterlands). It is the dungeon's, and marked so.
+local function getLeadInKind(questId)
+    local dungeonId, isLeadIn = ns.Availability.getQuestDungeon(questId)
+    local dungeon = isLeadIn and ns.Database.getDungeon(dungeonId)
+    return dungeon and (dungeon.isRaid and "raid" or "dungeon") or false
+end
+
 local function getFixedKind(questId)
     local kind = fixedKinds[questId]
     if kind == nil then
@@ -284,9 +292,13 @@ local function getFixedKind(questId)
             or Availability.isPvp(questId) and "pvp"
             or Availability.isRaid(questId) and "raid"
             or Availability.isDungeon(questId) and "dungeon"
+            or getLeadInKind(questId)
             or Availability.isRepeatable(questId) and "repeatable"
             or false
-        fixedKinds[questId] = kind
+        -- (which quests lead into a dungeon is known once the quests are indexed: not kept before)
+        if Availability.isReady() then
+            fixedKinds[questId] = kind
+        end
     end
     return kind
 end

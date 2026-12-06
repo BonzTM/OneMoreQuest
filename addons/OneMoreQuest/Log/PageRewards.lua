@@ -24,6 +24,28 @@ local function showRewardTooltip(button, item)
     GameTooltip:Show()
 end
 
+---@return string? link A reward's item link: the game's own for a quest in the log, else the item's
+local function getRewardLink(item)
+    local link
+    if ns.QuestState.isInLog(item.questId) and GetQuestLogItemLink and item.rewardType and item.index then
+        link = GetQuestLogItemLink(item.rewardType, item.index, item.questId)
+    end
+    if not link and item.itemId and C_Item and C_Item.GetItemInfo then
+        local _, itemLink = C_Item.GetItemInfo(item.itemId)
+        link = itemLink
+    end
+    return type(link) == "string" and link or nil
+end
+
+---A click on a reward, as on one in the game's own quest log: with Ctrl it is tried on in the dressing room, with
+---Shift linked in chat (the game's HandleModifiedItemClick, by the player's own modifiers).
+local function handleRewardClick(item)
+    local link = item and getRewardLink(item)
+    if link and HandleModifiedItemClick then
+        HandleModifiedItemClick(link)
+    end
+end
+
 local XP_ICON = "Interface\\Icons\\XP_Icon"
 local QUALITY_BORDER = "Interface\\Common\\WhiteIconFrame" -- the game's item border, tinted by the item's quality
 
@@ -94,6 +116,9 @@ local function acquireRewardIcon(index)
         end)
         button:SetScript("OnLeave", function()
             GameTooltip:Hide()
+        end)
+        button:SetScript("OnClick", function(self)
+            handleRewardClick(self.item)
         end)
         State.rewardsBlock.icons[index] = button
     end
@@ -430,7 +455,17 @@ do
         if nameText and nameTop ~= y then
             ns.Widgets.place(nameText, "TOPLEFT", State.detail.content, "TOPLEFT", x + PRIZE_ICON + 5, -nameTop)
         end
-        State.detail:addButton(x, y, columnWidth, PRIZE_ICON, nil, item, showRewardTooltip, nil, hideTooltip)
+        State.detail:addButton(
+            x,
+            y,
+            columnWidth,
+            PRIZE_ICON,
+            handleRewardClick,
+            item,
+            showRewardTooltip,
+            nil,
+            hideTooltip
+        )
     end
 
     ---The last step's reward, large, as the reason to go on: "At the end, <quest>:" and its items, two to a row.

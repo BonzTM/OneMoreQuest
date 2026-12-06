@@ -2605,7 +2605,7 @@ function MapMarks.compose(mapId, isPeekIgnored)
     local focusedQuestId = MapMarks.getFocusedQuestId()
     local numbers = ns.QuestState.getWatchNumbers()
     local questIds = ns.QuestState.getShownOnMapQuestIds() -- (tracked, and any ready to hand in)
-    if focusedQuestId and not numbers[focusedQuestId] and ns.QuestState.isInLog(focusedQuestId) then
+    if ns.QuestState.isShownOnMapForFocusOnly(focusedQuestId) then
         questIds[#questIds + 1] = focusedQuestId -- selected in the quest list without being tracked
     end
 
@@ -2806,12 +2806,12 @@ function MapMarks.composeFeatures(isPeekIgnored)
     local focusedQuestId = MapMarks.getFocusedQuestId()
     local numbers = ns.QuestState.getWatchNumbers()
     local questIds = ns.QuestState.getShownOnMapQuestIds()
-    if focusedQuestId and not numbers[focusedQuestId] and ns.QuestState.isInLog(focusedQuestId) then
+    if ns.QuestState.isShownOnMapForFocusOnly(focusedQuestId) then
         questIds[#questIds + 1] = focusedQuestId
     end
     -- (the quest in focus shown only because it is: one not tracked, pointed at in the list)
     local isShownForFocusOnly = false
-    if focusedQuestId and not numbers[focusedQuestId] and ns.QuestState.isInLog(focusedQuestId) then
+    if ns.QuestState.isShownOnMapForFocusOnly(focusedQuestId) then
         isShownForFocusOnly = true
     end
     for _, questId in ipairs(questIds) do

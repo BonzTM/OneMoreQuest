@@ -411,6 +411,7 @@ function MinimapPins.applyBuiltInAreas()
     local shouldHide = ns.settings.shouldShowMapPins
         and ns.settings.shouldHideBuiltInMapPins
         and ns.settings.shouldShowMinimapPins
+        and ns.QuestState.areLogQuestsMarked()
     if shouldHide and not isBuiltInAreaHidden then
         isBuiltInAreaHidden = true
         Minimap:SetQuestBlobInsideAlpha(0)
@@ -847,6 +848,10 @@ refreshNow = function()
 end
 
 local FOREIGN_SCAN_SECONDS = 0.5 -- how often other addons' pins are looked for
+-- The game hands a frame's children over all at once, as values on Lua's stack, which holds a few thousand: a minimap
+-- another addon has filled past that ("stack overflow", at every move) is not looked through at all, and our marks
+-- then keep clear of the player and the party alone
+local MAX_SCANNED_CHILDREN = 1000
 local foreignPins, foreignCount = {}, 0 -- other addons' pins as last looked for: { x, y, radius, west, north } each
 local foreignScannedAt, foreignScannedFor -- when (GetTime), and at what zoom (pixels a yard), they were looked for
 local clearPoints, playerPoint, partyPoints = {}, { x = 0, y = 0, radius = PLAYER_CLEAR, unit = "player" }, {}
@@ -951,7 +956,9 @@ local function updateForeignPins(position, viewRadius, radius, facing)
     foreignCount = 0
     local scale = Minimap:GetEffectiveScale()
     local centerX, centerY = Minimap:GetCenter()
-    if centerX and Minimap.GetChildren then
+    local childCount = Minimap.GetNumChildren and Minimap:GetNumChildren()
+    childCount = type(childCount) == "number" and childCount or 0
+    if centerX and Minimap.GetChildren and childCount <= MAX_SCANNED_CHILDREN then
         addForeignPins(scale, centerX, centerY, Minimap:GetChildren())
     end
     foreignScannedAt, foreignScannedFor = nil, nil

@@ -423,7 +423,7 @@ ns.DungeonJournal = {
     end,
 }
 
--- Its line on the About page
+-- Its row in the settings
 ns.Integrations.register({
     id = "ForeverDungeonJournal",
     label = "DungeonJournal",

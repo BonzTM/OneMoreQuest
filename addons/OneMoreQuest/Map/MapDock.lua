@@ -1038,7 +1038,8 @@ end
 ---addon's code, has the map rebuild its prompt bar, whose bindings then go on the game's shared stack of gamepad
 ---bindings with the addon's taint, and the game refuses its own calls after (the gamepad action bar's
 ---SetPreferredGamepadInteractTarget, the radial menu's actions; the stack's d-pad no longer works). OneMoreQuest leaves
----the map be then: its window opens by itself instead, the map stays on what it shows, B hands the gamepad to the map.
+---the map be then: its window opens by itself instead, B hands the gamepad to the map, and an open map is turned
+---only by asking the game to (MapDock.showMap).
 ---@return boolean isHandsOff
 function MapDock.isMapHandsOff()
     return ns.Gamepad ~= nil and ns.Gamepad.isGamepadUI ~= nil and ns.Gamepad.isGamepadUI()
@@ -1046,7 +1047,7 @@ end
 
 ---Opens the map in its windowed form, which is the one with room for the panels. Asking for the panels
 ---brings them out for this opening if the arrow had folded them away; the arrow's choice stays.
-function MapDock.open()
+function MapDock.openMap()
     local map = WorldMapFrame
     if not map then
         return
@@ -1068,6 +1069,26 @@ function MapDock.open()
     MapDock.apply()
 end
 
+---Opens the quest window, for whatever is to be shown in it: beside the map, which is opened for it; or by itself,
+---the map left closed, where the window stands alone already (a click in it shows its page there, and opens no map)
+---or the player chose the quest log by itself (settings.logKeyOpens).
+function MapDock.open()
+    local map = WorldMapFrame
+    if not map then
+        return
+    end
+    if not map:IsShown() and not MapDock.isMapHandsOff() then
+        if ns.Log.isAlone() then
+            return
+        end
+        if ns.settings.logKeyOpens == "alone" and ns.settings.shouldReplaceQuestLog then
+            ns.Log.openAlone(ns.Log.getSelectedQuestId())
+            return
+        end
+    end
+    MapDock.openMap()
+end
+
 ---The quest log key: closes its version of the map when that is open, brings it out otherwise.
 function MapDock.toggle()
     local map = WorldMapFrame
@@ -1080,28 +1101,44 @@ function MapDock.toggle()
         end
         HideUIPanel(map)
     else
-        MapDock.open()
+        MapDock.openMap()
     end
 end
 
+---Has the game turn its map by its own code: C_Map.OpenWorldMap sends the game's WORLD_MAP_OPEN, and the map's own
+---handler sets the map, with no taint of the addon's on what it writes. The game refuses it in a fight.
+---@return boolean isAsked
+local function askGameForMap(uiMapId)
+    if not C_Map.OpenWorldMap or InCombatLockdown() then
+        return false
+    end
+    C_Map.OpenWorldMap(uiMapId)
+    return true
+end
+
 ---Turns the map to another map. An open map is told directly; a closed one is opened on it, which the game
----does not allow addons to do during combat.
+---does not allow addons to do during combat. In the gamepad interface the map is never told directly
+---(MapDock.isMapHandsOff): an open one is turned by the game itself, outside a fight; a closed one stays closed.
 function MapDock.showMap(uiMapId)
     local map = WorldMapFrame
-    if not uiMapId or not map or MapDock.isMapHandsOff() then
-        return -- (the gamepad's: the map stays on what it shows, MapDock.isMapHandsOff)
+    if not uiMapId or not map then
+        return
     end
     -- A map the game has no picture for breaks the map window when it is asked to show it
     local layers = C_Map.GetMapArtLayers and C_Map.GetMapArtLayers(uiMapId)
     if C_Map.GetMapArtLayers and (not layers or #layers == 0) then
         return
     end
-    if map:IsShown() then
+    if MapDock.isMapHandsOff() then
+        if map:IsShown() and map:GetMapID() ~= uiMapId then
+            askGameForMap(uiMapId)
+        end
+    elseif map:IsShown() then
         if map:GetMapID() ~= uiMapId then
             map:SetMapID(uiMapId)
         end
-    elseif C_Map.OpenWorldMap and not InCombatLockdown() then
-        C_Map.OpenWorldMap(uiMapId)
+    else
+        askGameForMap(uiMapId)
     end
 end
 
@@ -1320,6 +1357,25 @@ function MapDock.create()
         end
         ns.Timing.measure("map layout (display state)", MapDock.apply)
     end)
+    -- The quest log's button on the micro menu (and a macro's /click of it) runs the game's ToggleQuestLog, which
+    -- closes the map only while the game's own quest panel shows; that panel is put away for OneMoreQuest's window,
+    -- so the button opened the map and never closed it. As the game's: on the quest log's version it closes the
+    -- map, otherwise it brings that version out.
+    if type(ToggleQuestLog) == "function" then
+        hooksecurefunc("ToggleQuestLog", function()
+            local map = WorldMapFrame
+            local isInCombat = InCombatLockdown and InCombatLockdown()
+            if not isReplacing() or MapDock.isMapHandsOff() or isInCombat or not map:IsShown() then
+                return
+            end
+            local isOpenedNow = shownAt == (GetTime and GetTime())
+            if shownVersion == "log" and not isOpenedNow then
+                HideUIPanel(map)
+            else
+                MapDock.openMap()
+            end
+        end)
+    end
     -- The game's window layout places the map at each opening and when other windows open beside it: where the
     -- player moved it, it goes back there
     if UpdateUIPanelPositions then

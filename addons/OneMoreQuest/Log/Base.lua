@@ -202,8 +202,10 @@ local function selectQuest(questId)
     selectedQuestIds[State.selectedTab] = questId
     State.unfocusedSelection = nil -- (picked in the list: the map shows it again, Log.getSelectedQuestId)
     State.selectedLogZoneId, State.isChainExpanded = nil, false
-    State.mapQuestId = questId
-    if questId and State.selectedTab == TAB_AVAILABLE then
+    -- The map turns to the quest clicked; the window by itself opens no map for it: its page alone
+    local isMapTurned = not Log.isAlone()
+    State.mapQuestId = isMapTurned and questId or nil
+    if questId and isMapTurned and State.selectedTab == TAB_AVAILABLE then
         showAvailableQuestStart(questId)
     end
     Log.refresh()
@@ -486,6 +488,8 @@ Style.TAB_DUNGEONS = TAB_DUNGEONS
 Style.TAB_LABELS = TAB_LABELS
 Style.TAB_QUESTS = TAB_QUESTS
 Style.TAB_ROW_HEIGHT = TAB_ROW_HEIGHT
+Style.SECTIONS_WIDTH = 210 -- the settings' sections and the chronicle's chapters: narrower than the quest list, so the page gets the room
+Style.BACK_ARROW_MARKUP = "|TInterface\\Buttons\\UI-SpellbookIcon-PrevPage-Up:22:22:-4:0|t" -- the game's back arrow, before a way back's words
 Style.LIST_TOP = LIST_TOP
 -- The tabs' marks, before their names: the quest log's ?, the ! of quests to pick up (the Dungeons tab's swirl is
 -- Widgets.getDungeonMarkup)
