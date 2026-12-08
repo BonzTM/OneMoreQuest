@@ -1,19 +1,22 @@
 local _, ns = ...
 
--- Quests that start from a dropped item, on two tooltips: a creature's names the quests an item it drops would start
--- (only those the player can pick up now, as Questie does), and the item's own names the quest it starts (the game
--- says only "This Item Begins a Quest"). Each quest is one line: the game's "!", then its level and title in the
--- level's difficulty colour.
+-- The quests a creature or an item starts or ends, on their tooltips, as Questie's say them. A creature's names the
+-- quests of the log it takes back ("?"), the quests it gives and those an item it drops would start ("!"): only those
+-- the player can pick up now (GiverTooltip, and the drops here). An item's names the quest it starts (the game says
+-- only "This Item Begins a Quest"). Each quest is one line: the game's mark, then its level and title in the level's
+-- difficulty colour, and the experience at the right.
 local StarterTooltip = {}
 ns.StarterTooltip = StarterTooltip
 
-local BANG_ATLAS = "QuestNormal"
-local BANG_SIZE = 14
+local BANG_ATLAS = "QuestNormal" -- the game's "!" of a quest to pick up
+local TURN_IN_ATLAS = "QuestTurnin" -- and its "?" of a quest to hand in
+local MARK_SIZE = 14
 
----@return string markup The game's quest "!" to put before a title, with a space after it; "" where the client has none
-local function getBangMarkup()
+---@return string markup One of the game's quest marks to put before a title, with a space after it; "" where the
+---client has none
+local function getMarkMarkup(atlas)
     if CreateAtlasMarkup then
-        return CreateAtlasMarkup(BANG_ATLAS, BANG_SIZE, BANG_SIZE) .. " "
+        return CreateAtlasMarkup(atlas, MARK_SIZE, MARK_SIZE) .. " "
     end
     return ""
 end
@@ -29,11 +32,12 @@ local function composeTitle(questId)
     return string.format("[%d] %s", level, name), level
 end
 
----Adds one quest's line: the "!", the title in its level's colour, and the experience at the right.
-local function addQuestLine(tooltip, questId)
+---Adds one quest's line: the mark ("!" when left out), the title in its level's colour, and the experience at the
+---right.
+local function addQuestLine(tooltip, questId, atlas)
     local title, level = composeTitle(questId)
     local color = level > 0 and ns.Widgets.getDifficultyColor(level) or ns.Widgets.COLORS.gold
-    ns.QuestTooltip.addTitle(tooltip, getBangMarkup() .. title, questId, color, true)
+    ns.QuestTooltip.addTitle(tooltip, getMarkMarkup(atlas or BANG_ATLAS) .. title, questId, color, true)
 end
 
 ---@return number[] itemIds The items a quest starts from
@@ -108,16 +112,33 @@ function StarterTooltip.composeCreature(npcId)
     return questIds
 end
 
----Adds the quests a creature's drops start to its tooltip.
----@return boolean isAdded It starts one at least
+---@return { questId: number, atlas: string }[] lines What a creature's tooltip says of its quests, in order: the
+---quests to hand in to it, then those it gives, then those its drops start; each quest once
+function StarterTooltip.composeCreatureLines(npcId)
+    local lines, isListed = {}, {}
+    local function add(questIds, atlas)
+        for _, questId in ipairs(questIds) do
+            if not isListed[questId] then
+                isListed[questId], lines[#lines + 1] = true, { questId = questId, atlas = atlas }
+            end
+        end
+    end
+    add(ns.GiverTooltip.composeTurnIns(npcId), TURN_IN_ATLAS)
+    add(ns.GiverTooltip.composeGiven(npcId), BANG_ATLAS)
+    add(StarterTooltip.composeCreature(npcId), BANG_ATLAS)
+    return lines
+end
+
+---Adds what a creature is to the quests as a giver and a taker, and the quests its drops start, to its tooltip.
+---@return boolean isAdded It has one at least
 function StarterTooltip.addCreatureLines(tooltip, npcId)
-    local questIds = StarterTooltip.composeCreature(npcId)
-    if #questIds == 0 then
+    local lines = StarterTooltip.composeCreatureLines(npcId)
+    if #lines == 0 then
         return false
     end
     tooltip:AddLine(" ")
-    for _, questId in ipairs(questIds) do
-        addQuestLine(tooltip, questId)
+    for _, line in ipairs(lines) do
+        addQuestLine(tooltip, line.questId, line.atlas)
     end
     tooltip:Show() -- to fit the new lines
     return true

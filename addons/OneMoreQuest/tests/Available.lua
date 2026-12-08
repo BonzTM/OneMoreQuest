@@ -1339,3 +1339,42 @@ test("the quests a drop starts are told only as far as the spoiler choices let",
     expectEqual(ns.StarterTooltip.composeCreature(5003)[1], 506, "once it dropped from the archivist, it is told there")
     expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "and on the item")
 end)
+
+test(
+    "a giver's tooltip names the quests it gives that can be picked up now, and those ready to hand in to it",
+    function()
+        local ns, state = createAddon()
+        ns.Spoilers.create()
+        ns.Availability.prepare()
+        local function has(questIds, wanted)
+            for _, questId in ipairs(questIds) do
+                if questId == wanted then
+                    return true
+                end
+            end
+            return false
+        end
+        local given = ns.GiverTooltip.composeGiven(9003)
+        expectEqual(has(given, 501), true, "Deathguard Morris gives Fresh Start")
+        expectEqual(has(given, 502), false, "not the follow-up before Fresh Start is done")
+        expectEqual(has(given, 503), false, "not a quest two levels away")
+        expectEqual(has(given, 505), false, "not one for another race")
+        expectEqual(#ns.GiverTooltip.composeTurnIns(9003), 0, "nothing to hand in yet")
+        setQuest(state, 501, false)
+        expectEqual(#ns.GiverTooltip.composeTurnIns(9003), 0, "a quest not done yet is not handed in")
+        expectEqual(has(ns.GiverTooltip.composeGiven(9003), 501), false, "and is not offered while in the log")
+        setQuest(state, 501, true)
+        local lines = ns.StarterTooltip.composeCreatureLines(9003)
+        expectEqual(lines[1].questId, 501, "ready: the hand-in comes first")
+        expectEqual(lines[1].atlas, "QuestTurnin", "with the game's ?")
+        expectEqual(lines[2] and lines[2].atlas, "QuestNormal", "then what it gives, with the !")
+        ns.Spoilers.setPreset("explorer")
+        expectEqual(#ns.GiverTooltip.composeGiven(9003), 0, "Explorer: a giver not met yet tells nothing")
+        expectEqual(#ns.GiverTooltip.composeTurnIns(9003), 0, "nor whom to hand in to")
+        ns.getCharacterRecords("discoveries").met[9003] = true
+        expectEqual(#ns.GiverTooltip.composeGiven(9003) > 0, true, "once met, its quests are told")
+        expectEqual(ns.GiverTooltip.composeTurnIns(9003)[1], 501, "and the hand-in")
+        ns.Spoilers.setPreset("purist")
+        expectEqual(#ns.StarterTooltip.composeCreatureLines(9003), 0, "Purist: nothing")
+    end
+)

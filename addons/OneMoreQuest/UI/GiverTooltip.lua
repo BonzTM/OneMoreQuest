@@ -1,0 +1,85 @@
+local _, ns = ...
+
+-- What a creature is to the quests as a giver and a taker: the quests it gives that the player can pick up now, and
+-- the quests of the log it takes back that are ready to hand in. Questie's creature tooltips say both; StarterTooltip
+-- draws them, with the quests its drops start.
+local GiverTooltip = {}
+ns.GiverTooltip = GiverTooltip
+
+local GIVERS = 1 -- startedBy and finishedBy: creatures first, then objects, then items
+
+---@return boolean isTold Who gives a quest may be told (Spoilers' "pickup": always, once the giver was met, never), as
+---the map's "!" tells it
+local function isGiverTold(questId, npcId)
+    if not ns.Spoilers.isActive() then
+        return true
+    end
+    local choice = ns.Spoilers.get("pickup", questId)
+    if choice == "none" then
+        return false
+    end
+    return choice ~= "met" or ns.Spoilers.hasMet(npcId)
+end
+
+---@return boolean isTold Who takes a quest back may be told (Spoilers' "turnIn": shown, once met, hidden)
+local function isTakerTold(questId, npcId)
+    if not ns.Spoilers.isActive() then
+        return true
+    end
+    local choice = ns.Spoilers.get("turnIn", questId)
+    if choice == "hidden" then
+        return false
+    end
+    return choice ~= "met" or ns.Spoilers.hasMet(npcId)
+end
+
+---@return boolean isOffered The player can pick the quest up now, and it is not one of the low-level quests the
+---settings leave out (the Available list's and the map's rule)
+local function isOffered(questId, player)
+    if not ns.Availability.isEligible(questId, player) then
+        return false
+    end
+    return ns.settings.shouldShowLowLevel or not ns.Availability.isLowLevel(questId, player)
+end
+
+---@return number[] questIds The quests a creature gives that the player can pick up now, as far as the spoiler choices
+---let them be told
+function GiverTooltip.composeGiven(npcId)
+    local questIds = {}
+    if not npcId then
+        return questIds
+    end
+    local player = ns.Availability.getPlayer()
+    for _, questId in ipairs(ns.Availability.getGivenQuestIds(npcId)) do
+        if isOffered(questId, player) and isGiverTold(questId, npcId) then
+            questIds[#questIds + 1] = questId
+        end
+    end
+    return questIds
+end
+
+---@return boolean isTaker The creature is one a quest is handed in to
+local function isTakerOf(questId, npcId)
+    local finishedBy = ns.Database.getQuestField(questId, "finishedBy") or {}
+    for _, takerId in ipairs(finishedBy[GIVERS] or {}) do
+        if takerId == npcId then
+            return true
+        end
+    end
+    return false
+end
+
+---@return number[] questIds The quests of the log, ready to hand in, that this creature takes back
+function GiverTooltip.composeTurnIns(npcId)
+    local questIds = {}
+    if not npcId then
+        return questIds
+    end
+    for _, questId in ipairs(ns.QuestState.getLogQuestIds()) do
+        local quest = ns.QuestState.getQuest(questId)
+        if quest and quest.isComplete and isTakerOf(questId, npcId) and isTakerTold(questId, npcId) then
+            questIds[#questIds + 1] = questId
+        end
+    end
+    return questIds
+end

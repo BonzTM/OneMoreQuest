@@ -1494,6 +1494,11 @@ function Availability.getDropStartedQuestIds(npcId)
     return index and index.startedByDropFrom and index.startedByDropFrom[npcId] or {}
 end
 
+---@return number[] questIds The quests a creature gives (whoever may take them); empty while the index is not built
+function Availability.getGivenQuestIds(npcId)
+    return index and index.givenBy and index.givenBy[npcId] or {}
+end
+
 ---@return boolean isOpen A quest started by an item can be picked up now, and is not far above the player (the
 ---database often asks no level for these: the Available list's rule, isItemStartOutOfReach)
 function Availability.isDropStartOpen(questId, player)

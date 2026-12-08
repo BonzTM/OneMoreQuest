@@ -283,8 +283,17 @@ local function fileItemStart(newIndex, questId, starterPlaces)
     end
 end
 
+---Each creature that gives a quest notes it, for its tooltip.
+local function noteGivers(newIndex, questId)
+    local startedBy = ns.Database.getQuestField(questId, "startedBy") or {}
+    for _, npcId in ipairs(startedBy[1] or {}) do
+        appendTo(newIndex.givenBy, npcId, questId)
+    end
+end
+
 local function addQuestToIndex(newIndex, questId)
     noteDependents(newIndex, questId)
+    noteGivers(newIndex, questId)
     noteRequirements(newIndex, questId)
     noteDonationCandidate(newIndex, questId)
     noteInstantSteps(newIndex, questId)
@@ -387,6 +396,7 @@ local function createIndex()
         skill = {},
         spellStates = {},
         startedByDropFrom = {}, -- [npcId] = the quests started by an item it drops
+        givenBy = {}, -- [npcId] = the quests it gives
     }
 end
 

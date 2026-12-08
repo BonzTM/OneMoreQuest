@@ -1378,8 +1378,8 @@ SettingsPage.SECTIONS = {
                     },
                     {
                         key = "shouldShowStarterQuests",
-                        label = "Quests their drops start",
-                        note = "Hovering a creature names the quests an item it drops would start, those you can take now. Hovering such an item names its quest.",
+                        label = "Quests they give, take and drop",
+                        note = "Hovering a creature names the quests it gives and those an item it drops would start, those you can take now, and the quests ready to hand in to it. Hovering an item that starts a quest names it.",
                     },
                     {
                         key = "shouldCountKills",
