@@ -2,6 +2,12 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.21.2
+
+**Fixed**
+
+- Spoilers that keep the map's fog (every preset but Guide) now hide quest givers in a zone you have never set foot in: such a zone counted as explored, so its "!" all showed.
+
 ## 0.21.1
 
 **New**
@@ -32,6 +38,10 @@ What changed in each version of OneMoreQuest. A release takes its notes from its
 - Linking a quest or a recipe in chat, whispering a party member and quests that need a spell no longer depend on the game's older functions being loaded.
 - A tracker moved to the left of the screen opens its tooltips to its right, toward the middle of the screen, instead of over itself. Thanks to the player who asked.
 - The missed-quests report (/omq missing) drops quests OneMoreQuest lists since an update, says which rule held each quest back and which quest data it read, which versions noted it, and where to send the report.
+
+**Fixed**
+
+- Spoilers that keep the map's fog (every preset but Guide) now hide quest givers in a zone you have never set foot in: such a zone counted as explored, so its "!" all showed.
 
 ## 0.21.0
 

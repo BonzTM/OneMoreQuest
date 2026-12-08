@@ -127,3 +127,29 @@ test("/omq spoilers picks a preset by name", function()
     ns.Spoilers.handleCommand("nonsense")
     expectEqual(ns.Spoilers.getPreset(), "hints", "an unknown word changes nothing")
 end)
+
+test("the map's fog spot by spot, as the game answers: a zone never visited is all fog, a capital never", function()
+    local ns = createAddon()
+    local saved = C_MapExplorationInfo
+    local asked = 0
+    C_MapExplorationInfo = {
+        -- A zone never set foot in: no explored textures at all (read once as "no fog here")
+        GetExploredMapTextures = function()
+            return nil
+        end,
+        GetExploredAreaIDsAtPosition = function(_, position)
+            asked = asked + 1
+            local x, y = position:GetXY()
+            return (x < 0.5 and y < 0.5) and { 1 } or nil -- (the north-west quarter explored)
+        end,
+    }
+    ns.Spoilers.setPreset("hints")
+    ns.Spoilers.reset()
+    expectEqual(ns.Spoilers.isExplored(85, 20, 20), true, "explored where the game says so")
+    expectEqual(ns.Spoilers.isExplored(85, 70, 70), false, "fog elsewhere, though the zone has no textures")
+    expectEqual(ns.Spoilers.isExplored(1637, 70, 70), true, "a capital's map has no fog")
+    local count = asked
+    expectEqual(ns.Spoilers.isExplored(85, 70, 70), false, "asked again")
+    expectEqual(asked, count, "answered from what was asked before")
+    C_MapExplorationInfo = saved
+end)

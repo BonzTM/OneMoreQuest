@@ -528,8 +528,43 @@ local function readExplored(uiMapId)
     return rects
 end
 
+-- The game's own answer for one spot, asked once a spot (a tenth of a map percent) until the fog changes:
+-- [uiMapId * SPOT_KEY_MAP + x tenths * SPOT_KEY_ROW + y tenths] = explored (tenths run 0 to 1000)
+local exploredSpots, exploredSpotCount = {}, 0
+local SPOT_KEY_MAP, SPOT_KEY_ROW = 1e8, 1e4
+local SPOT_CACHE_LIMIT = 20000 -- spots kept; the cache starts over past this
+local spotVector -- one vector for every question (no garbage per spot)
+
+---@return boolean? isExplored The game's answer for the spot (C_MapExplorationInfo.GetExploredAreaIDsAtPosition): the
+---areas explored there, none where the fog lies; a capital's map has no fog. Nil where the client cannot say.
+local function askExploredSpot(zoneId, uiMapId, x, y)
+    local info = C_MapExplorationInfo
+    if not (info and info.GetExploredAreaIDsAtPosition and CreateVector2D) then
+        return nil
+    end
+    local key = uiMapId * SPOT_KEY_MAP + math.floor(x * 10 + 0.5) * SPOT_KEY_ROW + math.floor(y * 10 + 0.5)
+    local isExplored = exploredSpots[key]
+    if isExplored ~= nil then
+        return isExplored
+    end
+    spotVector = spotVector or CreateVector2D(0, 0)
+    spotVector:SetXY(x / 100, y / 100)
+    local isFine, areaIds = pcall(info.GetExploredAreaIDsAtPosition, uiMapId, spotVector)
+    if not isFine then
+        return nil
+    end
+    -- (a capital's map has no fog to lift: the game answers nothing there, explored or not)
+    isExplored = (type(areaIds) == "table" and next(areaIds) ~= nil) or ns.Database.isCapital(zoneId)
+    if exploredSpotCount >= SPOT_CACHE_LIMIT then
+        exploredSpots, exploredSpotCount = {}, 0
+    end
+    exploredSpots[key], exploredSpotCount = isExplored, exploredSpotCount + 1
+    return isExplored
+end
+
 ---@return boolean isExplored The player has explored this spot of the zone's map (always true where the game keeps
----no fog, or with nothing held back)
+---no fog, or with nothing held back). A zone never set foot in is all fog: the game gives no explored textures for
+---it at all, which once read as "no fog here" and showed everything.
 function Spoilers.isExplored(zoneId, x, y)
     if not isActive then
         return true
@@ -537,6 +572,10 @@ function Spoilers.isExplored(zoneId, x, y)
     local uiMapId = ns.Database.getUiMapId(zoneId)
     if not uiMapId then
         return true
+    end
+    local isSpotExplored = askExploredSpot(zoneId, uiMapId, x, y)
+    if isSpotExplored ~= nil then
+        return isSpotExplored
     end
     local rects = exploredRects[uiMapId]
     if rects == nil then
@@ -585,7 +624,7 @@ end
 
 ---For the tests: the session's own memory forgotten (what is saved stays).
 function Spoilers.reset()
-    lastCounts, lastProgressAt, exploredRects = {}, {}, {}
+    lastCounts, lastProgressAt, exploredRects, exploredSpots, exploredSpotCount = {}, {}, {}, {}, 0
     zoneEnteredAt, enteredZoneId = 0, nil
     cachedMemory = nil
     readChoices()
@@ -631,7 +670,7 @@ ns.registerModule({
         PLAYER_ENTERING_WORLD = lookAtInstance,
         ZONE_CHANGED_NEW_AREA = lookAtInstance,
         MAP_EXPLORATION_UPDATED = function()
-            exploredRects = {}
+            exploredRects, exploredSpots, exploredSpotCount = {}, {}, 0
             remembered()
         end,
     },
