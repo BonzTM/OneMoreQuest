@@ -36,28 +36,61 @@ local function addQuestLine(tooltip, questId)
     ns.QuestTooltip.addTitle(tooltip, getBangMarkup() .. title, questId, color, true)
 end
 
----@return boolean isTold That a creature drops the item a quest starts from may be told (Spoilers' "pickup" and
----"drops": in Explorer, once the player has seen it drop from this creature)
+---@return number[] itemIds The items a quest starts from
+local function getStartItemIds(questId)
+    return (ns.Database.getQuestField(questId, "startedBy") or {})[3] or {}
+end
+
+---@return boolean isSeen One of the items a quest starts from has dropped for the player: from this creature, or
+---from any when npcId is nil
+local function hasSeenStartItem(questId, npcId)
+    for _, itemId in ipairs(getStartItemIds(questId)) do
+        if ns.Spoilers.hasSeenDrop(itemId, npcId) then
+            return true
+        end
+    end
+    return false
+end
+
+---@return boolean isTold Where a quest is picked up may be told (Spoilers' "pickup": always, once its starter was
+---met, never). A quest from a drop counts as met once its item dropped, or once this creature was killed, as the
+---map's "!" counts it.
+local function isPickupTold(questId, npcId)
+    local choice = ns.Spoilers.get("pickup", questId)
+    if choice == "none" then
+        return false
+    end
+    return choice ~= "met" or hasSeenStartItem(questId, nil) or ns.Spoilers.hasKilled(npcId)
+end
+
+---@return boolean isTold That a creature drops the item a quest starts from may be told: where the quest is picked
+---up may be ("pickup"), and who drops what ("drops": in Explorer, once the player saw it drop from this creature)
 local function isDropStartTold(questId, npcId)
     if not ns.Spoilers.isActive() then
         return true
     end
-    if ns.Spoilers.get("pickup", questId) == "none" then
+    if not isPickupTold(questId, npcId) then
         return false
     end
     local choice = ns.Spoilers.get("drops", questId)
     if choice == "chances" or choice == "names" then
         return true
     end
-    if choice ~= "found" then
+    return choice == "found" and hasSeenStartItem(questId, npcId)
+end
+
+---@return boolean isTold Which quest an item starts may be told: where quests are picked up may be, and, where that
+---waits for the starter to be met, the item has dropped for the player or is in the bags (not one only linked in
+---chat or seen at the auction house)
+local function isItemStartTold(questId, itemId)
+    if not ns.Spoilers.isActive() then
+        return true
+    end
+    local choice = ns.Spoilers.get("pickup", questId)
+    if choice == "none" then
         return false
     end
-    for _, itemId in ipairs((ns.Database.getQuestField(questId, "startedBy") or {})[3] or {}) do
-        if ns.Spoilers.hasSeenDrop(itemId, npcId) then
-            return true
-        end
-    end
-    return false
+    return choice ~= "met" or ns.Spoilers.hasSeenDrop(itemId) or ns.QuestState.getItemCount(itemId) ~= 0
 end
 
 ---@return number[] questIds The quests an item a creature drops would start, that the player can pick up now
@@ -90,17 +123,14 @@ function StarterTooltip.addCreatureLines(tooltip, npcId)
     return true
 end
 
----@return number? questId The quest an item starts, unless the player has handed it in already or chose not to know
----where quests are picked up
+---@return number? questId The quest an item starts, unless the player has handed it in already or the spoiler
+---choices hold it back
 function StarterTooltip.getItemQuestId(itemId)
     local questId = ns.Database.getItemField(itemId, "startQuest")
     if type(questId) ~= "number" or questId <= 0 or ns.QuestState.isTurnedIn(questId) then
         return nil
     end
-    if ns.Spoilers.isActive() and ns.Spoilers.get("pickup", questId) == "none" then
-        return nil
-    end
-    return questId
+    return isItemStartTold(questId, itemId) and questId or nil
 end
 
 ---Adds the quest an item starts to its tooltip.

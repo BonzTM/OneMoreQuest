@@ -1317,3 +1317,25 @@ test("a creature's tooltip names the quests its drops start, and the item's name
     expectEqual(#ns.StarterTooltip.composeCreature(5003), 0, "a quest handed in is not offered again")
     expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "nor named on its item")
 end)
+
+test("the quests a drop starts are told only as far as the spoiler choices let", function()
+    local ns = createAddon()
+    ns.Spoilers.create()
+    ns.Availability.prepare()
+    ns.Spoilers.setPreset("hints")
+    expectEqual(ns.StarterTooltip.composeCreature(5003)[1], 506, "Hints names who drops what: the quest is told")
+    ns.Spoilers.setPreset("explorer")
+    expectEqual(#ns.StarterTooltip.composeCreature(5003), 0, "Explorer: not before the item dropped")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "nor on the item linked in chat, never had")
+    ns.Spoilers.noteKill(5003)
+    expectEqual(#ns.StarterTooltip.composeCreature(5003), 0, "a kill alone does not say what it drops")
+    local savedCount = GetItemCount
+    GetItemCount = function(itemId)
+        return itemId == 7002 and 1 or 0
+    end
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "the item in the bags names its quest")
+    GetItemCount = savedCount
+    ns.getCharacterRecords("discoveries").drops[7002] = { [5003] = true }
+    expectEqual(ns.StarterTooltip.composeCreature(5003)[1], 506, "once it dropped from the archivist, it is told there")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "and on the item")
+end)
