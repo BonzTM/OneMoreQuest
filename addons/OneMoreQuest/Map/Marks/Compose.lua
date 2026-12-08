@@ -1179,6 +1179,54 @@ function MapMarks.isGiverQuestShown(spoilers, questId)
     return choice ~= "met" or isStarterMet(spoilers, questId)
 end
 
+---@return boolean isHints The pickup choice is "Hints": a quest starting in land not explored yet shows as a hint
+local function isPickupHints(spoilers, questId)
+    return spoilers ~= nil and spoilers.get("pickup", questId) == "hints"
+end
+
+---@param quest table A quest to pick up (Availability): its questId and places
+---@return boolean isHinted The quest shows only as a hint (the pickup choice "Hints", every place it starts in the
+---map's fog): a faint "!" on a glow somewhere near, saying neither who gives it nor exactly where
+function MapMarks.isGiverHinted(spoilers, quest)
+    if not isPickupHints(spoilers, quest.questId) or isExactHint(spoilers, quest.questId) then
+        return false
+    end
+    for _, place in ipairs(quest.places or NONE) do
+        if isPlaceUnfogged(spoilers, place) then
+            return false
+        end
+    end
+    return true
+end
+
+-- A hint's spot: the place moved off by a step whose direction is fixed by the stretch of land it is in (about a
+-- tenth of the zone), so the quests of one camp share their hint's spot and it never sits on any giver
+local HINT_STEP = 4 -- in the zone map's percent
+local HINT_GRID = 10 -- the stretch of land whose places share the step's direction, in percent
+local hintPlaces = setmetatable({}, { __mode = "k" }) -- [place] = its hint's place
+
+---@param place table A quest place: zoneId, x, y (0-100)
+---@return table hintPlace Where a hint for a quest starting there stands, as quest places are; the same table for
+---the same place (kept while the place is)
+function MapMarks.getHintPlace(place)
+    local hint = hintPlaces[place]
+    if hint then
+        return hint
+    end
+    local cellX, cellY = math.floor(place.x / HINT_GRID), math.floor(place.y / HINT_GRID)
+    local seed = (place.zoneId or 0) * 12.9898 + cellX * 78.233 + cellY * 37.719
+    local angle = ((math.sin(seed) * 43758.5453) % 1) * 2 * math.pi
+    hint = {
+        zoneId = place.zoneId,
+        groupZoneId = place.groupZoneId,
+        mapZoneId = place.mapZoneId,
+        x = math.max(0, math.min(100, place.x + HINT_STEP * math.cos(angle))),
+        y = math.max(0, math.min(100, place.y - HINT_STEP * math.sin(angle))),
+    }
+    hintPlaces[place] = hint
+    return hint
+end
+
 ---@return boolean isShown One place where a quest starts may have its "!": not in the map's fog, and not inside a
 ---dungeon held back
 function MapMarks.isGiverPlaceShown(spoilers, questId, place)
@@ -1190,6 +1238,13 @@ function MapMarks.isGiverPlaceShown(spoilers, questId, place)
     end
     return isExactHint(spoilers, questId) or isPlaceUnfogged(spoilers, place)
 end
+
+---@return boolean isShown A hint may stand for a place where a quest starts: anywhere, the map's fog too (the hint is
+---so that no quest is missed), but not for one inside a dungeon held back
+local function isHintPlaceShown(spoilers, questId, place)
+    return not place.dungeonZoneId or MapMarks.isDungeonShown(spoilers, place.dungeonZoneId, questId)
+end
+MapMarks.isHintPlaceShown = isHintPlaceShown
 
 ---@param points table[] An area's points, each with its place
 ---@return boolean isShown An area where a quest starts may have its "!": a place of it may (MapMarks.isGiverPlaceShown)
@@ -2099,10 +2154,58 @@ local function makeGiverMark(quest, area, line, selectedQuestId)
     }
 end
 
+-- [a quest's places] = { key = Spoilers.getKey() when worked out, list = the hints' places of those in fog }
+local hintLists = setmetatable({}, { __mode = "k" })
+
+---@return table[] places The hints' places (MapMarks.getHintPlace) for those of a quest's places in the map's fog, the
+---same list while nothing found or chosen changes (getGiverAreas keeps its areas by the list)
+local function getHintPlaces(spoilers, questId, places)
+    local key = spoilers.getKey()
+    local kept = hintLists[places]
+    if kept and kept.key == key then
+        return kept.list
+    end
+    local list = {}
+    for _, place in ipairs(places) do
+        if
+            place.x
+            and place.x >= 0
+            and not isPlaceUnfogged(spoilers, place)
+            and isHintPlaceShown(spoilers, questId, place)
+        then
+            list[#list + 1] = MapMarks.getHintPlace(place)
+        end
+    end
+    hintLists[places] = { key = key, list = list }
+    return list
+end
+
+---A quest that starts in land not explored yet (the pickup choice "Hints"): a faint "!" on a glow for each area its
+---hints stand in, with its title and "Somewhere near here", and nothing of who gives it, what drops it or its spawns.
+local function addHintGivers(givers, quest, mapId, spoilers, selectedQuestId)
+    local line = string.format("[%d] %s", quest.level, quest.title)
+    for _, area in ipairs(getGiverAreas(getHintPlaces(spoilers, quest.questId, quest.places), mapId)) do
+        givers[#givers + 1] = {
+            kind = "giver",
+            x = area.centroidX,
+            y = area.centroidY,
+            questId = quest.questId,
+            isFocused = quest.questId == selectedQuestId,
+            lines = { line, ns.L("Somewhere near here") },
+            zoneId = area.points[1].zoneId,
+            isLowLevel = quest.isLowLevel == true,
+            isRepeatable = ns.Availability.isRepeatable(quest.questId),
+            isHint = true,
+            level = quest.level,
+        }
+    end
+end
+
 ---One "!" for each area a quest starts in: a giver is one spot, but a quest that starts from an item dropped by
 ---creatures would otherwise put a "!" on every spawn point. The selected quest's first carries where it starts (its
 ---spawns and its tooltip's rows), once.
 local function addQuestGivers(givers, quest, mapId, spoilers, selectedQuestId)
+    local countBefore = #givers
     local line = string.format("[%d] %s", quest.level, quest.title)
         .. (quest.starterName and (" - " .. quest.starterName) or "")
     local hasLabels = quest.questId ~= selectedQuestId
@@ -2127,6 +2230,10 @@ local function addQuestGivers(givers, quest, mapId, spoilers, selectedQuestId)
             mark.starterName, mark.level = quest.starterName, quest.level
             givers[#givers + 1] = mark
         end
+    end
+    -- None of it in explored land, under the pickup choice "Hints": a hint where it starts, so no quest is missed
+    if #givers == countBefore and isPickupHints(spoilers, quest.questId) then
+        addHintGivers(givers, quest, mapId, spoilers, selectedQuestId)
     end
 end
 
@@ -2223,7 +2330,8 @@ end
 function MapMarks.joinGiversAndTurnIns(marks)
     local givers = {}
     for _, mark in ipairs(marks) do
-        if mark.kind == "giver" and not mark.itemIcon and not mark.isFocused then
+        -- (a hint stands for no one NPC: it never joins a turn-in's mark)
+        if mark.kind == "giver" and not mark.itemIcon and not mark.isFocused and not mark.isHint then
             mark.handsKey = mark.handsKey or getHandsKey(mark.questId, "startedBy")
             givers[#givers + 1] = mark
         elseif mark.kind == "turnIn" then
@@ -2349,7 +2457,8 @@ function MapMarks.mergeGivers(givers)
     for _, mark in ipairs(givers) do
         local spot
         if not mark.itemIcon then
-            mark.handsKey = getHandsKey(mark.questId, "startedBy")
+            -- (hints on one spot share a mark, whoever gives them: a hint never says that two quests share a giver)
+            mark.handsKey = mark.isHint and "hint" or getHandsKey(mark.questId, "startedBy")
             for _, other in ipairs(spots) do
                 if isSameHands(other, mark, other.handsKey, mark.handsKey) then
                     spot = other
@@ -2387,8 +2496,9 @@ function MapMarks.mergeGivers(givers)
             for key, value in pairs(lead) do
                 mark[key] = value
             end
-            -- The giver's name heads its tooltip, then each quest
-            mark.questIds, mark.lines = {}, { lead.starterName or ns.L("quest giver") }
+            -- The giver's name heads its tooltip (a hint's: where, roughly), then each quest
+            mark.questIds = {}
+            mark.lines = { lead.isHint and ns.L("Somewhere near here") or lead.starterName or ns.L("quest giver") }
             mark.isLowLevel, mark.isRepeatable = true, true
             for _, member in ipairs(members) do
                 mark.questIds[#mark.questIds + 1] = member.questId
@@ -3034,7 +3144,8 @@ function MapMarks.getGiverPatrolLines(mapId, isPeekIgnored)
             and (not spoilers or MapMarks.isGiverQuestShown(spoilers, quest.questId))
         then
             local isSelected = true
-            local npcIds = ns.Location.getStarterNpcIds(quest.questId)
+            -- (a hint's giver is not to be shown: their walk would show them)
+            local npcIds = MapMarks.isGiverHinted(spoilers, quest) and {} or ns.Location.getStarterNpcIds(quest.questId)
             if isSelected and (not spoilers or MapMarks.isTurnInShown(spoilers, quest.questId)) then
                 for _, npcId in ipairs((ns.Database.getQuestField(quest.questId, "finishedBy") or {})[1] or {}) do
                     npcIds[#npcIds + 1] = npcId

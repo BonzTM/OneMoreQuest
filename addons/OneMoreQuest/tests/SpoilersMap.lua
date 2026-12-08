@@ -362,3 +362,120 @@ test("rough circles: the same creatures give the same circle, whatever the quest
         expectEqual(other[index].radiusYards, circle.radiusYards, "the same reach")
     end
 end)
+
+---@return table[] marks The world map's "!" marks, and the hints among them
+local function getGivers(ns)
+    local hints = {}
+    local marks = getMarks(ns.MapMarks.compose(1420), "giver")
+    for _, mark in ipairs(marks) do
+        if mark.isHint then
+            hints[#hints + 1] = mark
+        end
+    end
+    return marks, hints
+end
+
+test("quests to pick up as hints: as All in explored land; in fog a faint mark off the spot, no giver named", function()
+    local ns = createAddon()
+    ns.Availability.prepare()
+    local exact = getMarks(ns.MapMarks.compose(1420), "giver")
+    startSpoilers(ns, { pickup = "hints" })
+    local marks, hints = getGivers(ns)
+    expectEqual(#hints, 0, "explored land (no fog kept): no hints")
+    expectEqual(describeMarks(marks), describeMarks(exact), "the same marks as All, in the same places")
+    local restore = fogEverything()
+    ns.Spoilers.reset() -- (the fog read again)
+    marks, hints = getGivers(ns)
+    expectEqual(#hints > 0 and #hints == #marks, true, "all of it in fog: every quest a hint")
+    for _, mark in ipairs(hints) do
+        expectEqual(mark.itemIcon, nil, "no item's picture")
+        expectEqual(mark.labels, nil, "no start labels")
+        for _, line in ipairs(mark.lines) do
+            expectEqual(line:find(" - ", 1, true), nil, "no giver named: " .. line)
+        end
+        expectEqual(hasLine(mark, "Somewhere near here"), true, "it says so")
+        for _, other in ipairs(exact) do
+            expectEqual(mark.x ~= other.x or mark.y ~= other.y, true, "never on a giver's own spot")
+        end
+    end
+    local shared = 0
+    for _, mark in ipairs(hints) do
+        shared = math.max(shared, mark.questIds and #mark.questIds or 1)
+    end
+    expectEqual(shared > 1, true, "one giver's quests share their hint's mark")
+    restore()
+end)
+
+test("quests to pick up as hints: shown in the map's fog, where All shows none", function()
+    local ns = createAddon()
+    ns.Availability.prepare()
+    local restore = fogEverything()
+    startSpoilers(ns, { pickup = "all", objectives = "rough" }) -- (something held back: the fog counts)
+    expectEqual(#getMarks(ns.MapMarks.compose(1420), "giver"), 0, "All: no giver in fog")
+    ns.Spoilers.setChoice("pickup", "hints")
+    local _, hints = getGivers(ns)
+    expectEqual(#hints > 0, true, "Hints: the hints show, so no quest is missed")
+    restore()
+end)
+
+test("quests to pick up as hints: the Available tab names no giver and no spot for those in fog", function()
+    local ns = createAddon()
+    ns.Availability.prepare()
+    startSpoilers(ns, { pickup = "hints" })
+    local quests = ns.Availability.getQuests(TIRISFAL, {})
+    local kept = ns.LogList.keepToPickUp(quests, "hints")
+    for index, quest in ipairs(kept) do
+        expectEqual(quest, quests[index], "explored land: each quest as it is")
+    end
+    local restore = fogEverything()
+    ns.Spoilers.reset() -- (the fog read again)
+    kept = ns.LogList.keepToPickUp(quests, "hints")
+    expectEqual(#kept, #quests, "every quest kept")
+    local hintedCount = 0
+    for index, quest in ipairs(kept) do
+        if quest.isPickupHinted then
+            hintedCount = hintedCount + 1
+            expectEqual(quest.starterName, nil, "no giver named")
+            expectEqual(quest.distance, nil, "no distance")
+            expectEqual(quest ~= quests[index], true, "a copy: the quest itself is left as it is")
+        end
+    end
+    expectEqual(hintedCount > 0, true, "the quests starting in fog are hints")
+    restore()
+end)
+
+test(
+    "quests to pick up as hints: a quest's page in fog says where roughly, for a giver and for a dropped item",
+    function()
+        local ns = createAddon()
+        ns.Availability.prepare()
+        local restore = fogEverything()
+        startSpoilers(ns, { pickup = "hints" })
+        ns.Spoilers.reset() -- (the fog read again)
+        local Canvas = getmetatable(ns.Widgets.createCanvas("OneMoreQuestHintPageTestCanvas", UIParent, 200, 100))
+        local savedAddText, texts = Canvas.addText, {}
+        Canvas.addText = function(self, text, ...)
+            texts[#texts + 1] = tostring(text)
+            return savedAddText(self, text, ...)
+        end
+        ns.Log.create()
+        ns.MapDock.create()
+        ns.MapDock.apply()
+        ns.Log.toggle()
+        for _, questId in ipairs({ 501, 519 }) do -- (a giver's quest; one from an item a creature drops)
+            texts = {}
+            local isFine, problem = pcall(ns.Log.showAvailable, questId)
+            expectEqual(isFine, true, "quest " .. questId .. " drawn without an error: " .. tostring(problem))
+            local page = table.concat(texts, "\n")
+            expectEqual(
+                page:find("Find who gives it", 1, true) ~= nil,
+                true,
+                "quest " .. questId .. ": the hint's step"
+            )
+            expectEqual(page:find("Deathguard Morris", 1, true), nil, "quest " .. questId .. ": no giver named")
+            expectEqual(page:find("Roadside Bandit", 1, true), nil, "quest " .. questId .. ": no creature named")
+        end
+        Canvas.addText = savedAddText
+        restore()
+    end
+)

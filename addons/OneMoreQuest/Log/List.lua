@@ -1052,13 +1052,51 @@ function List.isPickupFound(quest)
     return false
 end
 
+---@return table quest A quest to pick up as the pickup choice "Hints" tells it while it starts in the map's fog: a
+---copy with no giver's name, no distance or way, no turn-in (its NPC is often the giver), and its place where its
+---hint stands on the map (MapMarks.getHintPlace); quest.isPickupHinted, and quest.hintZoneName the zone it is in
+local function composeHintedQuest(quest)
+    local copy = {}
+    for key, value in pairs(quest) do
+        copy[key] = value
+    end
+    local place = quest.nearestPlace or (quest.places or {})[1]
+    local hintPlace = place and place.x >= 0 and ns.MapMarks.getHintPlace(place) or nil
+    copy.starterName, copy.distance, copy.direction = nil, nil, nil
+    copy.finisherName, copy.finisherPlace = nil, nil
+    copy.nearestPlace, copy.places = hintPlace, { hintPlace }
+    copy.isPickupHinted = true
+    local zoneId = place and (place.groupZoneId or place.zoneId)
+    copy.hintZoneName = zoneId and ns.Database.getZoneName(zoneId) or nil
+    return copy
+end
+
+---@return boolean isExplored A quest to pick up starts somewhere the player has explored (the map's fog), or inside
+---an instance, or nowhere known: the pickup choice "Hints" shows it as "All" does
+local function isPickupStartExplored(quest)
+    local places = quest.places or {}
+    for _, place in ipairs(places) do
+        if place.x < 0 or ns.Spoilers.isExplored(place.zoneId, place.x, place.y) then
+            return true
+        end
+    end
+    return #places == 0
+end
+
 ---@param choice string List.getPickupChoice(), asked once by the drawing
----@return table[] quests Those of the quests to pick up the choice lets be named; the same list when it names all
+---@return table[] quests Those of the quests to pick up the choice lets be named; the same list when it names all.
+---With "Hints" every quest is kept, those starting in land not explored yet as hints (composeHintedQuest).
 function List.keepToPickUp(quests, choice)
     if choice == "all" then
         return quests
     end
     local kept = {}
+    if choice == "hints" then
+        for index, quest in ipairs(quests) do
+            kept[index] = isPickupStartExplored(quest) and quest or composeHintedQuest(quest)
+        end
+        return kept
+    end
     for _, quest in ipairs(choice == "met" and quests or {}) do
         if List.isPickupFound(quest) then
             kept[#kept + 1] = quest

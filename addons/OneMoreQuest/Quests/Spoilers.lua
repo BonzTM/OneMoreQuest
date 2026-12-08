@@ -18,7 +18,7 @@ ns.Spoilers = Spoilers
 
 -- The nine kinds, each with its choices from the most shown to the least
 local CATEGORIES = {
-    { key = "pickup", choices = { "all", "met", "none" } },
+    { key = "pickup", choices = { "all", "hints", "met", "none" } },
     { key = "objectives", choices = { "exact", "rough", "found", "hidden" } },
     { key = "turnIn", choices = { "shown", "met", "hidden" } },
     { key = "drops", choices = { "chances", "names", "found", "hidden" } },
@@ -234,6 +234,17 @@ function Spoilers.get(category, questId)
         return lifted
     end
     return choice
+end
+
+---@param choice string? The pickup choice to judge (a drawing's own, asked once); the player's when nil
+---@return boolean isNamed Every quest to pick up may be named, counted and listed: "All", or "Hints", which keeps back
+---only where those starting in the map's fog are and who gives them (nothing held back: always)
+function Spoilers.isEveryPickupNamed(choice)
+    if choice == nil and not isActive then
+        return true
+    end
+    choice = choice or chosen.pickup
+    return choice == "all" or choice == "hints"
 end
 
 ---@return boolean isShown Some of this kind is shown for the quest (anything but "hidden" / "none" / "off")
