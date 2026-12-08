@@ -43,7 +43,7 @@ local PRESETS = {
         hints = "asked",
     },
     hints = {
-        pickup = "all",
+        pickup = "hints",
         objectives = "rough",
         turnIn = "shown",
         drops = "names",

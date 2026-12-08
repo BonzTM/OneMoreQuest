@@ -6,7 +6,7 @@ What changed in each version of OneMoreQuest. A release takes its notes from its
 
 **New**
 
-- Hints for quests to pick up: Settings, Spoilers, Quests to pick up, Hints. Explored land shows quests to pick up as All does. Where your map is still dark, where All shows nothing, a faint "!" on a gold glow shows roughly where a quest waits, so you won't miss it, and names neither who gives it nor exactly where; the Available tab says only "Somewhere in" its zone. Thanks to the player who asked.
+- Hints for quests to pick up: Settings, Spoilers, Quests to pick up, Hints. Explored land shows quests to pick up as All does. Where your map is still dark, where All shows nothing, a faint "!" on a gold glow shows roughly where a quest waits, so you won't miss it, and names neither who gives it nor exactly where; the Available tab says only "Somewhere in" its zone. The Hints preset uses it. Thanks to the player who asked.
 
 **Fixed**
 
