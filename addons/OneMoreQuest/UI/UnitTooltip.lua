@@ -5,7 +5,8 @@ local _, ns = ...
 -- objective it helps with: an item it drops, with the count and the drop chance, or a kill, with the count.
 -- The game's own tooltip names the quest and its counts too ("0/4 Jumbo Crawfish Shell"): where ours have something
 -- to say of the creature, they stand in for the game's lines, which are left out as the game adds them, so nothing
--- is said twice.
+-- is said twice. After them come the quests an item it drops would start (StarterTooltip), under a setting of their
+-- own.
 local UnitTooltip = {}
 ns.UnitTooltip = UnitTooltip
 
@@ -275,9 +276,20 @@ local function isQuestieShowingTooltips()
 end
 UnitTooltip.isQuestieShowingTooltips = isQuestieShowingTooltips
 
----@return boolean isOurs The game's tooltip, our quest lines on, and Questie not adding its own
+---@return boolean isOurs The game's tooltip, and Questie not adding its own quest lines (which already name
+---objectives and the quests a drop starts)
 local function isTooltipForUs(tooltip)
-    return tooltip == GameTooltip and ns.settings.shouldShowUnitQuests and not isQuestieShowingTooltips()
+    return tooltip == GameTooltip and not isQuestieShowingTooltips()
+end
+
+---@return boolean isShown Our objective lines (drops and kills) go on the tooltip
+local function isObjectivesShown(tooltip)
+    return ns.settings.shouldShowUnitQuests and isTooltipForUs(tooltip)
+end
+
+---@return boolean isShown Our lines for quests a dropped item starts go on the tooltip
+local function isStartersShown(tooltip)
+    return ns.settings.shouldShowStarterQuests and isTooltipForUs(tooltip)
 end
 
 ---@return number? npcId The creature a tooltip is of: by the data the game fills it from, else by its unit
@@ -301,7 +313,7 @@ local areGameLinesLeftOut = {} -- [tooltip] = that creature's game's quest lines
 ---The game is about to add one of its quest lines (the quest's name, an objective's count, a party member's).
 ---@return boolean isLeftOut The line is not added: ours say it
 local function leaveOutGameLine(tooltip)
-    if not isTooltipForUs(tooltip) then
+    if not isObjectivesShown(tooltip) then
         return false
     end
     local info = tooltip.processingInfo
@@ -322,7 +334,8 @@ end
 UnitTooltip.leaveOutGameLine = leaveOutGameLine
 
 local function handleUnitTooltip(tooltip, data)
-    if not isTooltipForUs(tooltip) then
+    local isObjectives, isStarters = isObjectivesShown(tooltip), isStartersShown(tooltip)
+    if not (isObjectives or isStarters) then
         return
     end
     local npcId = getTooltipNpcId(tooltip, data)
@@ -330,13 +343,16 @@ local function handleUnitTooltip(tooltip, data)
     if not npcId or addedTo[tooltip] == npcId then
         return
     end
-    if UnitTooltip.addLines(tooltip, npcId) then
+    local isAdded = isObjectives and UnitTooltip.addLines(tooltip, npcId)
+    local isStartAdded = isStarters and ns.StarterTooltip.addCreatureLines(tooltip, npcId)
+    if isAdded or isStartAdded then
         addedTo[tooltip] = npcId
     end
 end
 
 local function handleItemTooltip(tooltip, data)
-    if not isTooltipForUs(tooltip) then
+    local isObjectives, isStarters = isObjectivesShown(tooltip), isStartersShown(tooltip)
+    if not (isObjectives or isStarters) then
         return
     end
     local itemId = data and data.id
@@ -347,7 +363,9 @@ local function handleItemTooltip(tooltip, data)
     if type(itemId) ~= "number" or (issecretvalue and issecretvalue(itemId)) or itemAddedTo[tooltip] == itemId then
         return
     end
-    if UnitTooltip.addItemLines(tooltip, itemId) then
+    local isAdded = isObjectives and UnitTooltip.addItemLines(tooltip, itemId)
+    local isStartAdded = isStarters and ns.StarterTooltip.addItemLines(tooltip, itemId)
+    if isAdded or isStartAdded then
         itemAddedTo[tooltip] = itemId
     end
 end

@@ -1488,6 +1488,22 @@ function Availability.getBlockedQuests(zoneId, options)
     return list.quests, list.hiddenCount
 end
 
+---@return number[] questIds The quests started by an item a creature drops (not one that drops all over the world);
+---empty while the index is not built
+function Availability.getDropStartedQuestIds(npcId)
+    return index and index.startedByDropFrom and index.startedByDropFrom[npcId] or {}
+end
+
+---@return boolean isOpen A quest started by an item can be picked up now, and is not far above the player (the
+---database often asks no level for these: the Available list's rule, isItemStartOutOfReach)
+function Availability.isDropStartOpen(questId, player)
+    if not Availability.isEligible(questId, player) then
+        return false
+    end
+    local questLevel = ns.Database.getQuestField(questId, "questLevel") or 0
+    return questLevel <= player.level + MAX_ITEM_LEVELS_ABOVE
+end
+
 ---@return number[]? questIds The quests that need this one first; nil while the index is not built
 function Availability.getFollowUps(questId)
     return index and (index.followUps[questId] or {}) or nil

@@ -47,6 +47,7 @@ local CreateFrame = ns.CreateFrame
 local DEFAULT_SETTINGS = {
     isShown = true,
     shouldShowUnitQuests = true, -- a creature's tooltip lists the quest items it drops (with chances) and kills it counts for
+    shouldShowStarterQuests = true, -- a creature's tooltip names the quests its drops start; an item's, the quest it starts
     isLocked = false,
     trackerScale = 1, -- the tracker's size, text included: larger on a big or ultrawide screen at a small UI scale
     trackerWidth = 260, -- how wide the tracker is, set by dragging the grip at its title's left end

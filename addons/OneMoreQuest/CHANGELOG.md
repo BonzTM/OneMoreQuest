@@ -2,6 +2,12 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.22.0
+
+**New**
+
+- Quests that start from a dropped item, on tooltips: hovering a creature names the quests an item it drops would start, with the game's "!", their level and the experience (only those you can take now); hovering such an item names the quest it starts, unless you have handed it in. Switch it off in Settings, Kills and profit, Quests their drops start.
+
 ## 0.21.0
 
 **New**

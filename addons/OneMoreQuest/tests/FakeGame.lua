@@ -387,11 +387,12 @@ local NPCS = {
 
 local ITEMS = {
     [7001] = { name = "Wolf Fang", npcDrops = { 5002 } },
-    [7002] = { name = "Sealed Letter", npcDrops = { 5003 } },
+    [7002] = { name = "Sealed Letter", npcDrops = { 5003 }, startQuest = 506 },
     [7004] = { name = "Bandit Orders", npcDrops = { 5001 } },
     -- Drops from creatures all over the world
     [7003] = {
         name = "Strange Pendant",
+        startQuest = 517,
         npcDrops = { 5001, 5002, 5003, 5001, 5002, 5003, 5001, 5002, 5003, 5001, 5002, 5003, 5001, 5002, 5003, 5001 },
     },
 }

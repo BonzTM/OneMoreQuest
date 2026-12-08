@@ -1377,6 +1377,11 @@ SettingsPage.SECTIONS = {
                         note = "Hovering a creature, or your target's portrait, shows the quest items it drops with their chances, and the kills it counts for.",
                     },
                     {
+                        key = "shouldShowStarterQuests",
+                        label = "Quests their drops start",
+                        note = "Hovering a creature names the quests an item it drops would start, those you can take now. Hovering such an item names its quest.",
+                    },
+                    {
                         key = "shouldCountKills",
                         label = "Count kills for drops",
                         note = "A bar under each drop objective: your kills against the kills an average player needs for the same drops.",

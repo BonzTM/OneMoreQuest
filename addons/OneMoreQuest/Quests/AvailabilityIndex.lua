@@ -267,9 +267,16 @@ local function fileUnderDungeons(newIndex, questId)
     end
 end
 
----A quest started by an item, with no giver: filed where the item is found, and where it is handed in.
+---A quest started by an item, with no giver: filed where the item is found, and where it is handed in. Each creature
+---that drops the item notes the quest too, for its tooltip (not an item that drops all over the world: every
+---creature's tooltip would name it).
 local function fileItemStart(newIndex, questId, starterPlaces)
     local itemSource = ns.Location.getStartItemSource(questId)
+    if itemSource and not itemSource.isWorldDrop then
+        for _, npcId in ipairs(ns.Database.getItemField(itemSource.itemId, "npcDrops") or {}) do
+            appendTo(newIndex.startedByDropFrom, npcId, questId)
+        end
+    end
     if itemSource and #starterPlaces == 0 then
         addToZones(newIndex.startedInZone, itemSource.places, questId, newIndex.atEntrance)
         addToZones(newIndex.handedInZone, (ns.Location.getFinisherPlaces(questId)), questId)
@@ -379,6 +386,7 @@ local function createIndex()
         reputation = {},
         skill = {},
         spellStates = {},
+        startedByDropFrom = {}, -- [npcId] = the quests started by an item it drops
     }
 end
 

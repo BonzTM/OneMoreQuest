@@ -1286,3 +1286,34 @@ test("the Available list groups a quest not yet to be had under what opens it", 
     ns.LogState.availableFilter = nil
     Canvas.addText = savedAddText
 end)
+
+test("a creature's tooltip names the quests its drops start, and the item's names the quest it starts", function()
+    local ns, state = createAddon()
+    ns.Spoilers.create()
+    ns.Availability.prepare()
+    local lines = {}
+    local tooltip = {
+        AddLine = function(_, text)
+            lines[#lines + 1] = text
+        end,
+        AddDoubleLine = function(_, text)
+            lines[#lines + 1] = text
+        end,
+        Show = function() end,
+    }
+    expectEqual(ns.StarterTooltip.composeCreature(5003)[1], 506, "the archivist drops the letter its quest starts from")
+    local banditQuestIds = ns.StarterTooltip.composeCreature(5001)
+    expectEqual(#banditQuestIds, 1, "the bandit: its own orders only")
+    expectEqual(banditQuestIds[1], 519, "not the pendant that drops all over the world")
+    expectEqual(ns.StarterTooltip.addCreatureLines(tooltip, 5003), true, "a line for it")
+    expectEqual(lines[#lines]:find("[11] The Dropped Letter", 1, true) ~= nil, true, "its level and title")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "the letter names its quest")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7001), nil, "an item that starts nothing names none")
+    ns.Spoilers.setPreset("purist")
+    expectEqual(#ns.StarterTooltip.composeCreature(5003), 0, "held back when where quests start is not to be told")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "on the item too")
+    ns.Spoilers.setPreset("guide")
+    state.turnedInQuestIds[506] = true
+    expectEqual(#ns.StarterTooltip.composeCreature(5003), 0, "a quest handed in is not offered again")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "nor named on its item")
+end)
