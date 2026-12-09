@@ -688,3 +688,30 @@ test(
         restore()
     end
 )
+
+test("quests to pick up as hints: the list keeps the same copies from one asking to the next", function()
+    local ns = createAddon()
+    ns.Availability.prepare()
+    local restore = fogEverything()
+    startSpoilers(ns, { pickup = "hints" })
+    ns.Spoilers.reset() -- (the fog read again)
+    local quests = ns.Availability.getQuests(TIRISFAL, {})
+    local first, second = ns.LogList.keepToPickUp(quests, "hints"), ns.LogList.keepToPickUp(quests, "hints")
+    local hintedCount = 0
+    for index, quest in ipairs(first) do
+        if quest.isPickupHinted then
+            hintedCount = hintedCount + 1
+            expectEqual(second[index], quest, "the same copy")
+            expectEqual(second[index].places, quest.places, "with the same places, for what is kept by them")
+        end
+    end
+    expectEqual(hintedCount > 0, true, "some are hints")
+    ns.Spoilers.giveHint(501, ns.Spoilers.HINT_ZONE) -- (something found or chosen: worked out again)
+    local third = ns.LogList.keepToPickUp(quests, "hints")
+    for index, quest in ipairs(first) do
+        if quest.isPickupHinted then
+            expectEqual(third[index] ~= quest, true, "a new copy once what is told may have changed")
+        end
+    end
+    restore()
+end)
