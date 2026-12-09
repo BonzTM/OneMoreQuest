@@ -110,11 +110,16 @@ end
 -- What the game's lines or a member's addon say of the row still wins. Shared by every member, to read.
 local NOTHING_TO_COUNT = { fulfilled = 0, required = 0, isDone = true }
 
+---@return boolean isSecret A value the game keeps from addons in a fight: never read or compared
+local function isSecret(value)
+    return issecretvalue ~= nil and issecretvalue(value) == true
+end
+
 ---Gives each member their class and a count per objective, unknown (false) until read; a row that is only words has
 ---nothing to count until someone says otherwise.
----@return table byName [normalized name] = member, to find a member by a tooltip line
+---@return { byName: table, byGuid: table } lookup Members by normalized name and by GUID, to find one by a line
 local function prepareMembers(members, objectives)
-    local byName = {}
+    local lookup = { byName = {}, byGuid = {} }
     for _, member in ipairs(members) do
         -- Not "UnitClass and UnitClass(...)": "and" would keep only the first value, the class's name
         local classFile = UnitClass and select(2, UnitClass(member.unit)) or nil
@@ -122,9 +127,13 @@ local function prepareMembers(members, objectives)
         for index = 1, #objectives do
             member.counts[index] = objectives[index].isWordsOnly and NOTHING_TO_COUNT or false
         end
-        byName[normalize(member.name)] = member
+        lookup.byName[normalize(member.name)] = member
+        local guid = UnitGUID and UnitGUID(member.unit)
+        if type(guid) == "string" and not isSecret(guid) then
+            lookup.byGuid[guid] = member
+        end
     end
-    return byName
+    return lookup
 end
 
 ---@return table[] lines The game's party progress lines for a quest; none when it withholds them
@@ -137,11 +146,14 @@ local function readPartyProgressLines(questId)
     return isSuccess and type(tooltip) == "table" and tooltip.lines or {}
 end
 
----@return table count An objective's count read from a member's line: "4/10", or for a one-off objective without a
----count, done when the game greys it out
+---@return table count An objective's count read from a member's line: the numbers the game gives the row, else its
+---words' "4/10", or for a one-off objective without a count, done when the game greys it out
 local function readLineCount(line, text)
-    local fulfilled, required = text:match("(%d+)%s*/%s*(%d+)")
-    fulfilled, required = tonumber(fulfilled), tonumber(required)
+    local fulfilled, required = line.numFulfilled, line.numRequired
+    if type(fulfilled) ~= "number" or type(required) ~= "number" or required <= 0 then
+        fulfilled, required = text:match("(%d+)%s*/%s*(%d+)")
+        fulfilled, required = tonumber(fulfilled), tonumber(required)
+    end
     if not required then
         local color = line.leftColor
         local isGrey = type(color) == "table"
@@ -197,19 +209,53 @@ local function markFinishedMembers(byName, objectives)
     end
 end
 
----Reads the game's lines into the members' counts: a member's name, then their objectives, matched by words.
-local function readGameCounts(questId, objectives, byName)
+---@return boolean isReadable None of the line's fields read here is kept secret (in a fight, some are)
+local function isLineReadable(line)
+    return type(line) == "table"
+        and not (isSecret(line.leftText) or isSecret(line.type) or isSecret(line.guid))
+        and not (isSecret(line.numFulfilled) or isSecret(line.numRequired) or isSecret(line.completed))
+end
+
+---@return boolean isOfType The game typed the line so (Enum.TooltipDataLineType); false when it gives no type
+local function isLineOfType(line, typeName)
+    local lineTypes = Enum and Enum.TooltipDataLineType
+    return lineTypes ~= nil and lineTypes[typeName] ~= nil and line.type == lineTypes[typeName]
+end
+
+---@return table? member The member a line heads the rows of: by the GUID the game gives a member's row (its words
+---leave out another realm), else by the words
+---@return boolean isMemberRow The line heads someone's rows, a member found or not (the player, a stranger)
+local function findRowMember(line, text, lookup)
+    if isLineOfType(line, "QuestObjective") then
+        return nil, false
+    end
+    if type(line.guid) == "string" and lookup.byGuid[line.guid] then
+        return lookup.byGuid[line.guid], true
+    end
+    local member = lookup.byName[text] or lookup.byName[(text:match("^(%S+)") or "")]
+    return member, member ~= nil or isLineOfType(line, "QuestPlayer")
+end
+
+---Reads the game's lines into the members' counts: a member's row, then their objectives, matched by words. A member
+---with a row of their own is on the quest, whatever else says so.
+local function readGameCounts(questId, objectives, lookup)
     local current
     for _, line in ipairs(readPartyProgressLines(questId)) do
+        if not isLineReadable(line) then
+            return -- kept secret in a fight: the counts stay unknown, as in a dungeon
+        end
         local text = normalize(line.leftText)
-        local member = byName[text] or byName[(text:match("^(%S+)") or "")]
-        if member then
+        local member, isMemberRow = findRowMember(line, text, lookup)
+        if isMemberRow then
             current = member
+            if member then
+                member.hasProgressRow = true
+            end
         elseif current and text ~= "" then
             readMemberRow(current, line, text, objectives)
         end
     end
-    markFinishedMembers(byName, objectives)
+    markFinishedMembers(lookup.byName, objectives)
 end
 
 ---Exact counts sent by a member's addon win over the game's lines, which may be withheld or out of date.
@@ -258,6 +304,13 @@ function Party.getProgress(questId, objectives, hasEvent)
     end
     hasEvent = hasEvent or isAwaited(questId, objectives)
     readGameCounts(questId, objectives, prepareMembers(members, objectives))
+    for _, member in ipairs(members) do
+        -- The game lists their progress, so they are on it, though C_QuestLog.IsUnitOnQuest said no
+        if member.hasProgressRow and not member.isOnQuest then
+            member.isOnQuest = true
+            member.status = Party.getStatus(member, questId)
+        end
+    end
     local isAnyUnknown = applySharedCounts(members, objectives)
     if isAnyUnknown and ns.Comms then
         ns.Comms.askStatus(questId) -- their OneMoreQuest can say whether they did it already, or could take it

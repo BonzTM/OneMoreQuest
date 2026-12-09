@@ -10,6 +10,7 @@ What changed in each version of OneMoreQuest. A release takes its notes from its
 - With Questie on beside OneMoreQuest, the quest counts Questie players send to the party are read (OneMoreQuest used to stand aside entirely; it still sends nothing itself, as Questie does that). A party member with Questie shows their counts inside dungeons too, and every objective done once their quest is ready to hand in, where the quest's tooltip had "?/8" for each.
 - A party member with Questie on a quest that has nothing to count, only something to hand in (a letter to deliver), shows as ready to turn in, not as 0% done.
 - A quest whose only line repeats what it asks (The Gordunni Scroll: "Bring the Gordunni Scroll to Rok Orhan in Camp Mojache.") no longer puts a "?" on a party member's face: there is nothing to count, so a member who has it shows as ready to turn in, and the line no longer stands in their tooltip with a "?" for a count.
+- Party members show on their quests in the tracker and its tooltips whenever the game lists their progress, even where the game's other check said they weren't on it. Their rows are found by who they are, not by their name's spelling, so a member from another realm gets their counts too, and in a fight, when the game keeps their rows secret, nothing breaks.
 
 ## 0.21.1
 

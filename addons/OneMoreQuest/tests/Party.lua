@@ -912,3 +912,51 @@ test("a crafted Questie message cannot keep the client busy", function()
     expectEqual(os.clock() - started < 1, true, "all read in a moment")
     removeGroup()
 end)
+
+test(
+    "the game's typed party rows are read by GUID and by their numbers; a member listed there is on the quest",
+    function()
+        local ns, state = createAddon()
+        setQuest(state, 301, false, { killObjective(0, 12), itemObjective(1, 4) })
+        -- The game's own word says Mira is not on it: her row in the party progress says she is
+        state.partyMembers.party1 = { name = "Mira Dawnfield", questIds = {} }
+        state.partyMembers.party2 = { name = "Tor", questIds = {} }
+        local guids = { party1 = "Player-1-00000001", party2 = "Player-1-00000002" }
+        local savedTypes, savedGuid = Enum.TooltipDataLineType, UnitGUID
+        Enum.TooltipDataLineType = { QuestObjective = 8, QuestTitle = 17, QuestPlayer = 18 }
+        UnitGUID = function(unit)
+            return guids[unit]
+        end
+        local lines = {
+            -- Her row's words name her realm too: she is found by her GUID
+            { type = 18, guid = guids.party1, leftText = "Mira Dawnfield-Stonemaul" },
+            { type = 8, leftText = "Roadside Bandit slain", numFulfilled = 5, numRequired = 12 },
+            { type = 8, leftText = "Wolf Fang: 4/4" },
+            -- Somebody the group does not know: their rows are nobody's here, not Mira's
+            { type = 18, guid = "Player-1-00000099", leftText = "Somebody" },
+            { type = 8, leftText = "Roadside Bandit slain", numFulfilled = 11, numRequired = 12 },
+        }
+        C_TooltipInfo = {
+            GetQuestPartyProgress = function()
+                return { lines = lines }
+            end,
+        }
+        local objectives = ns.QuestState.getQuest(301).objectives
+        local mira, tor = unpack(ns.Party.getProgress(301, objectives))
+        expectEqual(mira.isOnQuest, true, "listed by the game: on the quest")
+        expectEqual(mira.status.state, "has", "and her status says so")
+        expectEqual(mira.counts[1].fulfilled, 5, "the count from the row's numbers, though its words have none")
+        expectEqual(mira.counts[2].isDone, true, "the fangs from the words")
+        expectEqual(tor.isOnQuest, false, "Tor, without a row, is not on it")
+        -- In a fight the game keeps some fields secret: nothing is read, and nothing breaks
+        local savedSecret = issecretvalue
+        issecretvalue = function(value)
+            return value == "SECRET"
+        end
+        lines[2] = { type = 8, leftText = "SECRET" }
+        mira = ns.Party.getProgress(301, objectives)[1]
+        expectEqual(mira.counts[1], false, "a secret row: the count stays unknown")
+        issecretvalue = savedSecret
+        Enum.TooltipDataLineType, UnitGUID, C_TooltipInfo = savedTypes, savedGuid, nil
+    end
+)
