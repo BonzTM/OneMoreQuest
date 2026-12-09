@@ -1404,3 +1404,19 @@ test("a giver or taker of the other faction says nothing of a quest both faction
     expectEqual(#ns.GiverTooltip.composeTurnIns(9005), 0, "not to the Alliance's")
     expectEqual(#ns.StarterTooltip.composeCreatureLines(9005), 0, "so his tooltip has no quest line")
 end)
+
+test("a quest with several starting items is named by the creatures that drop any of them", function()
+    local ns = createAddon()
+    ns.Spoilers.create()
+    -- Orders from the Road starts from the bandits' orders, and from a fang the wolves and the bandits drop
+    overrideFields("Quest", { [519] = { startedBy = { nil, nil, { 7004, 7001 } } } })
+    overrideFields("Item", { [7001] = { npcDrops = { 5002, 5001 } } })
+    ns.Availability.prepare()
+    expectEqual(ns.StarterTooltip.composeCreature(5002)[1], 519, "the wolf drops the second item: it names the quest")
+    local banditQuestIds = ns.StarterTooltip.composeCreature(5001)
+    expectEqual(#banditQuestIds, 1, "the bandit drops both: the quest is named once")
+    expectEqual(banditQuestIds[1], 519, "and it is that quest")
+    ns.Spoilers.setPreset("explorer")
+    ns.getCharacterRecords("discoveries").drops[7001] = { [5002] = true }
+    expectEqual(ns.StarterTooltip.composeCreature(5002)[1], 519, "Explorer: told once the second item dropped from it")
+end)

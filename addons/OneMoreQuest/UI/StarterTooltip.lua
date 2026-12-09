@@ -40,15 +40,10 @@ local function addQuestLine(tooltip, questId, atlas)
     ns.QuestTooltip.addTitle(tooltip, getMarkMarkup(atlas or BANG_ATLAS) .. title, questId, color, true)
 end
 
----@return number[] itemIds The items a quest starts from
-local function getStartItemIds(questId)
-    return (ns.Database.getQuestField(questId, "startedBy") or {})[3] or {}
-end
-
 ---@return boolean isSeen One of the items a quest starts from has dropped for the player: from this creature, or
 ---from any when npcId is nil
 local function hasSeenStartItem(questId, npcId)
-    for _, itemId in ipairs(getStartItemIds(questId)) do
+    for _, itemId in ipairs(ns.Location.getStartItemIds(questId)) do
         if ns.Spoilers.hasSeenDrop(itemId, npcId) then
             return true
         end
