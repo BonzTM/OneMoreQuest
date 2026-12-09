@@ -634,7 +634,8 @@ local function addGiverQuest(givers, quest, selectedQuestId, spoilers)
             isFocused = false,
             count = 0,
             questIds = {},
-            lines = {},
+            -- (a hint's tooltip is headed as the world map's: all a hint tells of where)
+            lines = isHint and { ns.L("Somewhere near here") } or {},
             itemIcon = not isHint and ns.MapMarks.getStartItemIcon(quest) or nil,
             isLowLevel = true,
             isRepeatable = true,
@@ -653,7 +654,7 @@ local function addGiverQuest(givers, quest, selectedQuestId, spoilers)
     -- Grey or blue only when every quest of the giver is
     mark.isLowLevel = mark.isLowLevel and quest.isLowLevel == true
     mark.isRepeatable = mark.isRepeatable and ns.Availability.isRepeatable(quest.questId)
-    mark.questIds[mark.count], mark.lines[mark.count] = quest.questId, line
+    mark.questIds[mark.count], mark.lines[#mark.lines + 1] = quest.questId, line
 end
 
 ---The givers' marks placed: a giver standing there has the game's own "!" once the server has sent them (as a

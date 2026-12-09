@@ -256,8 +256,7 @@ end
 ---Dresses a texture as a quest's "!" or "?" in a colour.
 ---@param isTurnIn boolean? The "?" (to hand in); the "!" otherwise
 ---@param isGreyed boolean? Drawn grey whatever its colour (a quest not ready to hand in yet)
----@param alpha number? How strongly it is drawn (a hint's faint "!"); 1 when nil
-function MapMarks.dressQuestIcon(texture, colour, isTurnIn, isGreyed, alpha)
+function MapMarks.dressQuestIcon(texture, colour, isTurnIn, isGreyed)
     local look = ICON_COLOURS[colour] or ICON_COLOURS.gold
     local atlas = isTurnIn and look.ask or look.bang
     local tint = look.tint or (isTurnIn and look.askTint) or nil
@@ -272,7 +271,7 @@ function MapMarks.dressQuestIcon(texture, colour, isTurnIn, isGreyed, alpha)
         tint = nil
     end
     texture:SetDesaturated((isGreyed or tint ~= nil) and true or false)
-    texture:SetVertexColor(tint and tint[1] or 1, tint and tint[2] or 1, tint and tint[3] or 1, alpha or 1)
+    texture:SetVertexColor(tint and tint[1] or 1, tint and tint[2] or 1, tint and tint[3] or 1)
 end
 
 -- What never changes of a quest's kind, kept once worked out: "event", "raid", "dungeon", "pvp", "repeatable", or false
@@ -873,8 +872,11 @@ local function dressMark(button, mark, size, isGiver, isReady)
         -- The game's own "!" or "?", as over the NPC; grey where the client has no grey "!" of its own for a quest
         -- below your level, and for one not ready yet (the "?" over a quest giver whose quest is still to finish)
         local colour = MapMarks.getIconColour(MapMarks.getIconKind(mark, isReady))
-        -- (a hint's "!" faint through its colour's alpha: no call more than any other mark's)
-        MapMarks.dressQuestIcon(button.bang, colour, isReady, mark.isPending, mark.isHint and HINT_BANG_ALPHA or nil)
+        MapMarks.dressQuestIcon(button.bang, colour, isReady, mark.isPending)
+        -- A hint's "!" faint by the picture's own alpha (a tint's alpha is not honoured on every picture in the
+        -- game); the mark's picture remembers what it has, so only a change is passed on. Every mark sets it: the
+        -- buttons are reused, and one may have been a hint's
+        button.bang:SetAlpha(mark.isHint and HINT_BANG_ALPHA or 1)
         local bangSize = BANG_SIZE + 2
         button.bang:SetSize(bangSize, bangSize)
         button.bang:Show()
@@ -908,6 +910,7 @@ local function dressMark(button, mark, size, isGiver, isReady)
         button.fill:SetColorTexture(DARK[1], DARK[2], DARK[3], 0.35)
         button.fill:Show()
         MapMarks.dressQuestIcon(button.bang, MapMarks.getIconColour(MapMarks.getIconKind(mark, true)), true)
+        button.bang:SetAlpha(1) -- (the button may have been a hint's)
         button.bang:SetSize(size * 0.72, size * 0.72)
         button.bang:Show()
         return size, size, 0, size * 1.9, size * 1.9

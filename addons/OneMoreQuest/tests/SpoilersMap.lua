@@ -646,3 +646,45 @@ test("quests to pick up as hints: a camp shares one hint, which tells the stretc
     local place = { zoneId = 85, x = 61, y = 52 }
     expectEqual(ns.MapMarks.getHintPlace(place), ns.MapMarks.getHintPlace(place), "the same table for the same place")
 end)
+
+test(
+    "quests to pick up as hints: the minimap's hint is headed as the world map's, its \"!\" faint by its alpha",
+    function()
+        local ns = createAddon()
+        ns.Availability.prepare()
+        local restore = fogEverything()
+        startSpoilers(ns, { pickup = "hints" })
+        ns.Spoilers.reset() -- (the fog read again)
+        local hintCount = 0
+        for _, shown in ipairs((ns.MinimapPins.compose(100))) do
+            local mark = shown.data
+            if mark.kind == "giver" and mark.isHint then
+                hintCount = hintCount + 1
+                expectEqual(mark.lines[1], "Somewhere near here", "headed by where, roughly")
+                expectEqual(#mark.lines, #mark.questIds + 1, "then a line for each quest")
+                expectEqual(ns.MapMarks.getQuestLineOffset(mark), 1, "its quests' lines told from the heading")
+            end
+        end
+        expectEqual(hintCount > 0, true, "the minimap has hints")
+        ns.MapPins.create()
+        ns.MapMarks.draw(WorldMapFrame)
+        local pool = ns.MapMarksState.pools.marks
+        for index = 1, #pool do -- (the tests' pictures keep nothing: these note the alpha they are given)
+            pool[index].bang.SetAlpha = function(self, alpha)
+                self.givenAlpha = alpha
+            end
+        end
+        ns.MapMarks.draw(WorldMapFrame)
+        local faintCount = 0
+        for index = 1, pool.usedCount do
+            local mark = pool[index].mark
+            if mark and mark.kind == "giver" and not mark.itemIcon then
+                local alpha = pool[index].bang.givenAlpha
+                expectEqual(alpha, mark.isHint and 0.6 or 1, 'a hint\'s "!" faint, the others whole')
+                faintCount = faintCount + (mark.isHint and 1 or 0)
+            end
+        end
+        expectEqual(faintCount > 0, true, "the world map has hints drawn")
+        restore()
+    end
+)
