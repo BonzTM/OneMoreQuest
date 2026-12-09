@@ -139,11 +139,22 @@ function StarterTooltip.addCreatureLines(tooltip, npcId)
     return true
 end
 
----@return number? questId The quest an item starts, unless the player has handed it in already or the spoiler
----choices hold it back
+---@return boolean isNamed The quest an item starts is one to name on it: a quest of this character's (in the game,
+---for their race and class, of a kind the settings keep: Availability's rule), neither handed in nor in the log
+---already, where the log itself shows it. A level or an earlier quest still missing does not hold it back: the item
+---is in hand, and what it starts is worth knowing before the quest can be taken.
+local function isItemQuestNamed(questId)
+    if ns.QuestState.isTurnedIn(questId) or ns.QuestState.isInLog(questId) then
+        return false
+    end
+    return ns.Availability.isForCharacter(questId, ns.Availability.getPlayer())
+end
+
+---@return number? questId The quest an item starts, when it is one to name (isItemQuestNamed) and the spoiler choices
+---do not hold it back
 function StarterTooltip.getItemQuestId(itemId)
     local questId = ns.Database.getItemField(itemId, "startQuest")
-    if type(questId) ~= "number" or questId <= 0 or ns.QuestState.isTurnedIn(questId) then
+    if type(questId) ~= "number" or questId <= 0 or not isItemQuestNamed(questId) then
         return nil
     end
     return isItemStartTold(questId, itemId) and questId or nil

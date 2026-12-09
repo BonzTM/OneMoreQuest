@@ -6,7 +6,7 @@ What changed in each version of OneMoreQuest. A release takes its notes from its
 
 **New**
 
-- Quests on creatures' and items' tooltips, as Questie shows them: hovering a quest giver names the quests it gives that you can take now, with the game's "!", their level and the experience; hovering the one you hand a quest in to names the quests ready to hand in to it, with the game's "?"; hovering a creature names the quests an item it drops would start; and hovering such an item names the quest it starts, unless you have handed it in. Your spoiler settings decide what is told: in Explorer, a giver's quests once you have met them, and a drop's once the item has dropped for you (or, on the item, once it is in your bags); in Purist, none. Switch it off in Settings, Kills and profit, Quests they give, take and drop.
+- Quests on creatures' and items' tooltips, as Questie shows them: hovering a quest giver names the quests it gives that you can take now, with the game's "!", their level and the experience; hovering the one you hand a quest in to names the quests ready to hand in to it, with the game's "?"; hovering a creature names the quests an item it drops would start; and hovering such an item names the quest it starts, unless you have it already or have handed it in. Your spoiler settings decide what is told: in Explorer, a giver's quests once you have met them, and a drop's once the item has dropped for you (or, on the item, once it is in your bags); in Purist, none. Switch it off in Settings, Kills and profit, Quests they give, take and drop.
 
 ## 0.21.0
 

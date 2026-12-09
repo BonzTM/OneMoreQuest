@@ -1420,3 +1420,23 @@ test("a quest with several starting items is named by the creatures that drop an
     ns.getCharacterRecords("discoveries").drops[7001] = { [5002] = true }
     expectEqual(ns.StarterTooltip.composeCreature(5002)[1], 519, "Explorer: told once the second item dropped from it")
 end)
+
+test("an item names the quest it starts only when the quest is the character's to take one day", function()
+    local ns, state = createAddon()
+    ns.Spoilers.create()
+    ns.Availability.prepare()
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "the letter names its quest")
+    overrideFields("Quest", { [506] = { requiredLevel = 30, preQuestSingle = { 501 } } })
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "also before its level and the quest asked for first")
+    ns.HiddenQuests[506] = true
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "not a quest that is not in the game")
+    ns.HiddenQuests[506] = nil
+    overrideFields("Quest", { [506] = { requiredClasses = 128 } })
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "nor a mage's quest, to a warrior")
+    overrideFields("Quest", { [506] = { requiredClasses = 0, requiredRaces = 1 } })
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "nor a human's, to an undead")
+    overrideFields("Quest", { [506] = { requiredRaces = 0 } })
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "its own again")
+    setQuest(state, 506, false)
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "a quest in the log is not one to pick up")
+end)

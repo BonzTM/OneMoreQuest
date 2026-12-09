@@ -288,8 +288,8 @@ local function isGivenOnlyByUnfriendly(questId)
     return true
 end
 
----Whether a quest is meant for this character at all: its race and class, an event's only while it runs, and not of
----a kind the settings leave out (isLeftOutBySettings).
+---Whether a quest is meant for this character at all: one really in the game, its race and class, an event's only
+---while it runs, and not of a kind the settings leave out (isLeftOutBySettings). Not whether they can take it yet.
 local function isForCharacter(questId, player)
     -- (Questie's list hides every event quest all year, as Questie shows each only while its event runs: one whose
     -- event runs now is offered, Events says. An unlisted quest is listed once its giver offers it: addGameOffers.)
@@ -308,6 +308,7 @@ local function isForCharacter(questId, player)
     end
     return isRaceAllowed(questId, player) and isClassAllowed(questId, player)
 end
+Availability.isForCharacter = isForCharacter
 
 local MAX_LEAD_STEPS = 15
 local chainLeads = {} -- [questId:level:kind] = the lead found, or false; cleared with the lists
