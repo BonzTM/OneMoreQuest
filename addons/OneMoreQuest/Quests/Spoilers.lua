@@ -514,19 +514,20 @@ end
 
 -- The map's fog: what the player has explored of a zone, as the game draws it
 
-local exploredRects = {} -- [uiMapId] = { { left, top, right, bottom } in 0-100 }, or false where the game has no fog
+-- (read only where the game does not answer for the spot itself, and only for a map that has fog)
+local exploredRects = {} -- [uiMapId] = { { left, top, right, bottom } in 0-100 }, or false where the game cannot say
 local function readExplored(uiMapId)
     if not (C_MapExplorationInfo and C_MapExplorationInfo.GetExploredMapTextures and C_Map.GetMapArtLayers) then
         return false
     end
     local layers = C_Map.GetMapArtLayers(uiMapId)
     local layer = layers and layers[1]
-    local textures = C_MapExplorationInfo.GetExploredMapTextures(uiMapId)
-    if not layer or not layer.layerWidth or layer.layerWidth == 0 or not textures then
+    if not layer or not layer.layerWidth or layer.layerWidth == 0 then
         return false
     end
+    -- No textures at all is a zone never set foot in, all fog: this once read as "no fog here" and showed everything
     local rects = {}
-    for _, texture in ipairs(textures) do
+    for _, texture in ipairs(C_MapExplorationInfo.GetExploredMapTextures(uiMapId) or {}) do
         local left = texture.offsetX / layer.layerWidth * 100
         local top = texture.offsetY / layer.layerHeight * 100
         rects[#rects + 1] = {
@@ -616,7 +617,7 @@ function Spoilers.isExplored(zoneId, x, y)
         exploredRects[uiMapId] = rects
     end
     if rects == false then
-        return true -- (the game keeps no fog for this map)
+        return true -- (the game cannot say what is explored of this map)
     end
     for _, rect in ipairs(rects) do
         if x >= rect[1] and x <= rect[3] and y >= rect[2] and y <= rect[4] then

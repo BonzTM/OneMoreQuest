@@ -130,13 +130,16 @@ end)
 
 ---Runs a body with the game's answers about its maps replaced, and puts the game's own back whatever the body does:
 ---a failed expectation must not leave this test's fog to the tests after it.
----@param game table { exploration = C_MapExplorationInfo's stand-in, getMapInfo = C_Map.GetMapInfo's (optional) }
+---@param game table { exploration = C_MapExplorationInfo's stand-in, and C_Map's where given: getMapInfo,
+---getMapArtLayers }
 local function withMaps(game, body)
-    local savedExploration, savedGetMapInfo = C_MapExplorationInfo, C_Map.GetMapInfo
+    local saved =
+        { exploration = C_MapExplorationInfo, getMapInfo = C_Map.GetMapInfo, getLayers = C_Map.GetMapArtLayers }
     C_MapExplorationInfo = game.exploration
-    C_Map.GetMapInfo = game.getMapInfo or savedGetMapInfo
+    C_Map.GetMapInfo = game.getMapInfo or saved.getMapInfo
+    C_Map.GetMapArtLayers = game.getMapArtLayers or saved.getLayers
     local isFine, problem = pcall(body)
-    C_MapExplorationInfo, C_Map.GetMapInfo = savedExploration, savedGetMapInfo
+    C_MapExplorationInfo, C_Map.GetMapInfo, C_Map.GetMapArtLayers = saved.exploration, saved.getMapInfo, saved.getLayers
     if not isFine then
         error(problem, 0)
     end
@@ -229,5 +232,31 @@ test("a spot the game fails on is asked once, and read from the explored texture
         expectEqual(asked, 1, "the failed question is not repeated")
         ns.Spoilers.isExplored(85, 30, 30)
         expectEqual(asked, 2, "another spot is its own question")
+    end)
+end)
+
+test("read from the explored textures, a zone with none is all fog too, and a capital never", function()
+    local ns = createAddon()
+    local textures -- (none: a zone never set foot in)
+    local exploration = {
+        GetExploredAreaIDsAtPosition = function()
+            error("the game refuses the question")
+        end,
+        GetExploredMapTextures = function()
+            return textures
+        end,
+    }
+    local function getMapArtLayers()
+        return { { layerWidth = 1000, layerHeight = 500 } }
+    end
+    withMaps({ exploration = exploration, getMapArtLayers = getMapArtLayers }, function()
+        ns.Spoilers.setPreset("hints")
+        ns.Spoilers.reset()
+        expectEqual(ns.Spoilers.isExplored(85, 20, 20), false, "no textures: all fog")
+        expectEqual(ns.Spoilers.isExplored(1637, 20, 20), true, "a capital's map has no fog")
+        textures = { { offsetX = 0, offsetY = 0, textureWidth = 500, textureHeight = 250 } }
+        ns.Spoilers.reset()
+        expectEqual(ns.Spoilers.isExplored(85, 20, 20), true, "explored under a texture")
+        expectEqual(ns.Spoilers.isExplored(85, 70, 70), false, "fog beside it")
     end)
 end)
