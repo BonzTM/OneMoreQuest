@@ -57,8 +57,9 @@ local function openMemberMenu(member)
     ns.openMenu(nil, function(_, root)
         root:CreateTitle(member.name)
         root:CreateButton(ns.L("Whisper"), function()
-            if ChatFrame_SendTell then
-                ChatFrame_SendTell(member.fullName or member.name)
+            local sendTell = ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell
+            if sendTell then
+                sendTell(member.fullName or member.name)
             end
         end)
         if canTake and member.questId then

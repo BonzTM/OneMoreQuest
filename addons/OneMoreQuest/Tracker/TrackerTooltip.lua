@@ -230,7 +230,7 @@ end
 
 ---"Need a hint?": what a click on it gives.
 local function showHintTooltip(row)
-    GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+    GameTooltip:SetOwner(row, ns.Tracker.getTooltipAnchor())
     GameTooltip:AddLine(ns.L("Need a hint?"), 1, 1, 1)
     addLine(
         ns.L(
@@ -244,7 +244,7 @@ end
 
 ---The line of zones: every one of them, and a click for the next on the map.
 local function showZonesTooltip(row)
-    GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+    GameTooltip:SetOwner(row, ns.Tracker.getTooltipAnchor())
     ns.MapDock.addZonesToTooltip(GameTooltip, row.entry)
     GameTooltip:Show()
 end
@@ -266,7 +266,7 @@ function TrackerTooltip.show(row)
         showZonesTooltip(row)
         return
     end
-    GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+    GameTooltip:SetOwner(row, ns.Tracker.getTooltipAnchor())
     ns.QuestTooltip.watch(GameTooltip, row, TrackerTooltip.show, row) -- Shift down or up: filled again
     ns.QuestTooltip.addTitle(GameTooltip, string.format("[%d] %s", entry.level, entry.title), entry.questId)
     -- As much as the spoiler choices let tell (asked here, on a hover, not at every drawing)

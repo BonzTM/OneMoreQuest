@@ -2,6 +2,37 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.21.1
+
+**New**
+
+- Shift on a quest to pick up tells more, tidily: its money beside its experience, the standing it gives (the two largest, then "and 4 more"), and in one line how many quests follow it in its chain and what they pay together. Nothing is said twice and nothing is indented; a giver's quests are set apart by an empty line. The level a quest needs is said only while you are too low for it.
+- Quests listed in a tooltip read the same everywhere, on the map, the minimap, a dungeon's entrance and a person's tooltip: a "!" or "?" in the colour of the quest's kind, the title in its difficulty's colour as in the quest log, what it pays at the right end.
+- A person's tooltip lists the quests they have for you, as their "!" does: "! [38] Not My Circus" with its experience, low-level ones in grey. Those ready to hand in to them come first, with a "?".
+- A creature's tooltip names the quests an item it drops would start, those you can take now, and an item that starts a quest names it on its own tooltip, unless you have the quest or handed it in already. Your Spoilers decide what is told: in Explorer, a drop's quest once the item has dropped for you (on the item, once it is in your bags too), and a person's quests once you have met them; in Purist, none. Settings, Kills and profit, Quests they give, take and drop switches all of these off. Thanks to BonzTM.
+- A continent's map shows where quests wait for you: one "!" in each zone with how many quests you can pick up there. Point at it for the zone's quests, the highest level first; click it and the map shows the zone, with each giver's own "!". Settings, Map and minimap, Quests to pick up on continent maps. Thanks to the player who asked.
+- Other addons can add their entries to OneMoreQuest's quest menus (a right click on a quest in the quest window or the tracker), as they add them to the game's own quest menus. docs/API.md says how. Thanks to the player who asked for Polestar's guides there.
+
+**Changed**
+
+- Low-level quests are the game's own: a quest is low-level exactly when the game's quest givers stop showing its "!", by the game's own range of levels (9 below you at level 47, where 0.21.0 counted from 5 and left out quests the game still offers), and "Include low-level quests" is one switch with the game's own tracking of them (the minimap's tracking menu). Switch either and the other follows, so the map, the minimap and the Available list show low-level quests exactly when the game shows its grey "!".
+- OneMoreQuest asks QuestieDB for its data the way QuestieDB 1.1.12 asks addons to, by name, so a later QuestieDB won't name it in chat as an addon that needs an update. An older QuestieDB still works.
+- Low-level quests whose chain leads to a dungeon's quest are no longer kept by default, as the game does not keep them. Settings, Quests to pick up, "Still show those leading to a dungeon quest" brings them back; a choice you already made stays.
+
+**Fixed**
+
+- A creature's tooltip lists your party's counts again: under each objective it helps with, each member on the quest, in their class's colour, with their count ("?" when nobody told it). Where OneMoreQuest's lines stood in for the game's, the party's lines went with them. A quest only a party member has keeps the game's own lines.
+- A quest to pick up shows the experience the game pays for it. A quest below your level showed less than it gives (575 where the game pays 1,450).
+- The "!" of a quest giver near you on the minimap shows its quests at its edge too; there the tooltip said the name alone. Beside the "!", where the game shows no tooltip, neither do we.
+- With OpenMap, the map dragged by the quest window's title strip opens where you put it: the drag did not always reach OpenMap, which then put the map back where it had it.
+- With an addon that moves the game's windows (OneForAll, BlizzMove and their like), the map opens where you left it, dragged by the quest window's title strip or by the map's own title bar: the two kept different places, and the map jumped back.
+- A quest's level is coloured as the game's quest log colours it. At level 47 a quest 6 to 9 levels below you was grey though the game still offers it in green, and one 3 or 4 below was yellow instead of green.
+- Accepting quests by itself leaves a quest that flags you for PvP to you, as the game's Accept button asks first.
+- Abandoning a quest asks as the game's own quest log does: it names the items you lose with the quest.
+- Linking a quest or a recipe in chat, whispering a party member and quests that need a spell no longer depend on the game's older functions being loaded.
+- A tracker moved to the left of the screen opens its tooltips to its right, toward the middle of the screen, instead of over itself. Thanks to the player who asked.
+- The missed-quests report (/omq missing) drops quests OneMoreQuest lists since an update, says which rule held each quest back and which quest data it read, which versions noted it, and where to send the report.
+
 ## 0.21.0
 
 **New**

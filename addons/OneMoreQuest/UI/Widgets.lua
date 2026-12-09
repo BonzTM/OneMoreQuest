@@ -994,10 +994,35 @@ function Widgets.formatQuestTitle(level, title, group)
     return string.format("[%d+] %s  %s", level, title, Widgets.formatGroup(group))
 end
 
----@return number[] color A quest level's colour as the game gives it (GetQuestDifficultyColor): grey exactly when
----the game counts the quest low-level, the same rule that leaves low-level quests out of the Available list
+---@return string kind Which of the game's difficulty colours (QuestDifficultyColors) a quest level gets, as the
+---game's own quest log colours a quest (C_PlayerInfo.GetContentDifficultyQuestForPlayer, read in the game level by
+---level): red from 5 levels above the player, orange from 3, yellow down to 2 below, then green as far as the
+---game's low-level range reaches, and grey beyond it. Not GetQuestDifficultyColor: on Forever that one keeps
+---yellow down to 4 below and greys by a narrower range, so a quest the game still offers in green came out grey.
+local function getDifficultyKind(level)
+    local playerLevel = UnitLevel and UnitLevel("player") or level
+    local gap = level - playerLevel
+    if gap >= 5 then
+        return "impossible"
+    elseif gap >= 3 then
+        return "verydifficult"
+    elseif gap >= -2 then
+        return "difficult"
+    end
+    local getTrivialGap = ns.Availability and ns.Availability.getTrivialGap
+    if not getTrivialGap or -gap <= getTrivialGap(playerLevel, "player") then
+        return "standard"
+    end
+    return "trivial"
+end
+
+---@return number[] color A quest level's colour as the game's quest log gives it: grey exactly when the quest is
+---low-level, the same rule that leaves low-level quests out of the Available list (Availability.getTrivialGap)
 function Widgets.getDifficultyColor(level)
-    local color = GetQuestDifficultyColor and GetQuestDifficultyColor(level)
+    local color = type(QuestDifficultyColors) == "table" and QuestDifficultyColors[getDifficultyKind(level)]
+    if not color and GetQuestDifficultyColor then
+        color = GetQuestDifficultyColor(level)
+    end
     if color then
         return { color.r, color.g, color.b }
     end

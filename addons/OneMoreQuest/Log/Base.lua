@@ -350,6 +350,7 @@ function Log.openQuestMenu(questId, isInLog)
     local canvas = Log.getListCanvas()
     ns.openMenu(canvas and canvas.content or UIParent, function(_, root)
         ns.Widgets.setMenuFonts(root) -- Czech letters in the game's menu
+        ns.PublicAPI.tagQuestMenu(root, questId) -- other addons' entries after ours
         root:CreateTitle(ns.QuestText.getQuestName(questId) or ("Quest " .. questId))
         if isInLog then
             Log.addFocusMenuItems(root, questId)

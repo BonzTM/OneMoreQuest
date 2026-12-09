@@ -7,7 +7,8 @@ local _, ns = ...
 --   reading the quest log as OneMoreQuest shows it (a quest, the tracked ones, the focus, a colour, what a creature
 --   is wanted for, where a quest leads), and what a click could do (open a quest, focus it, show it on the map, put a
 --   waypoint on it);
---   hearing of changes (the focus, the quests, the tracked ones, the integrations).
+--   hearing of changes (the focus, the quests, the tracked ones, the integrations);
+--   adding entries to OneMoreQuest's quest menus, by their tag, with the game's own Menu.ModifyMenu.
 -- docs/API.md says it for the authors of those addons. Everything crossing here is checked and copied: another addon
 -- never holds one of OneMoreQuest's own tables, and what it gives is taken only in the shape its kind reads (each
 -- kind's outside rules, Integrations.lua). A version stays as released: an addition keeps it, a change that would
@@ -361,6 +362,24 @@ end
 function PublicAPI.setWaypoint(questId)
     local entry = getLogEntry(questId)
     return entry ~= nil and ns.Waypoints.setByHand(entry) == true
+end
+
+-- Quest menus ---------------------------------------------------------------------------------------------------------
+
+-- The tag on every quest menu of OneMoreQuest's (a right click on a quest in the quest window or the tracker), for
+-- other addons to add their entries with the game's Menu.ModifyMenu, as they do to the game's own quest menus. Not the
+-- game's tags: addons that change those expect the game's own quest button as the menu's owner, and ours are pooled
+-- rows. The quest is in the context data, a new table each time.
+local QUEST_MENU_TAG = "MENU_ONEMOREQUEST_QUEST"
+
+---Tags a quest menu as it is described, so other addons' Menu.ModifyMenu callbacks run on it with
+---{ questID = questId }. OneMoreQuest's own menus with the gamepad interface run no such callbacks (and ignore it).
+---@param root table The menu's root description (the generator's second argument)
+---@param questId number
+function PublicAPI.tagQuestMenu(root, questId)
+    if type(root.SetTag) == "function" then
+        root:SetTag(QUEST_MENU_TAG, { questID = questId })
+    end
 end
 
 -- Hearing -------------------------------------------------------------------------------------------------------------

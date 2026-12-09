@@ -222,12 +222,12 @@ local function findMapHandles(map)
     if areHandlesKnown then
         return
     end
-    areHandlesKnown = true
     foreignMover, foreignResizer = nil, nil
     local top, right, bottom = map:GetTop(), map:GetRight(), map:GetBottom()
     if not top or not right or not bottom or not map.GetChildren then
-        return
+        return -- (the map has no place yet, as it is being shown: looked for again at the next asking)
     end
+    areHandlesKnown = true
     local mapScale = map:GetEffectiveScale()
     for _, child in ipairs({ map:GetChildren() }) do
         local isOurs = child == (ns.Log.getWindow and ns.Log.getWindow())
@@ -258,6 +258,30 @@ local function runHandleScript(handle, script)
 end
 local draggedMover -- the map addon's handle a drag of ours was handed to
 
+-- An addon that moves the game's windows (OneForAll, BlizzMove and their like) moves the map by the map's own title
+-- bar, or by the map itself: it takes the mouse's press and release there, keeps the place the drag left and puts
+-- the map back there at each opening. A drag of ours is told to it as a press and a release on that bar, so it keeps
+-- the same place we do and the two never pull the map apart. Known by what it is, not by whose: the game's own map
+-- answers no press on its title bar.
+local pressedTitle -- the title bar a drag of ours pressed, to be released when the drag ends
+local wasMapPlaced = false -- the map was put where the player moved it (settings.mapSpot) since it was opened
+
+---@return table? title The map's title bar (or the map itself) that a window-moving addon moves the map by
+local function getTitleMover(map)
+    local border = type(map.BorderFrame) == "table" and map.BorderFrame or nil
+    for _, handle in ipairs({ border and border.TitleContainer or false, map.TitleContainer or false, map }) do
+        if
+            type(handle) == "table"
+            and handle.GetScript
+            and handle:GetScript("OnMouseDown")
+            and handle:GetScript("OnMouseUp")
+        then
+            return handle
+        end
+    end
+    return nil
+end
+
 ---@return boolean canMove The map can be moved now: open in its window, out of a fight
 local function canMoveMap(map)
     return map:IsShown() == true and not map:IsMaximized() and not (InCombatLockdown and InCombatLockdown())
@@ -275,6 +299,27 @@ function MapDock.placeMovedMap()
     local scale = map:GetEffectiveScale() / UIParent:GetEffectiveScale()
     map:ClearAllPoints()
     map:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", spot.left / scale, spot.top / scale)
+    wasMapPlaced = true
+end
+
+---The map closes somewhere else than where we put it: another addon moved it since (a drag by the map's own title
+---bar, which a window-moving addon keeps) or placed it after us. Where it stands is the place kept from now on, so
+---both hold the same one and the map opens where it was left, whoever places it last.
+local function keepMapPlace(map)
+    local spot = ns.settings.mapSpot
+    local wasPlaced = wasMapPlaced
+    wasMapPlaced = false
+    if not spot or not wasPlaced or isMapDragged or (map.IsMaximized and map:IsMaximized()) then
+        return
+    end
+    local left, top = map:GetLeft(), map:GetTop()
+    if not left or not top then
+        return
+    end
+    local scale = map:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    if math.abs(left * scale - spot.left) > 1 or math.abs(top * scale - spot.top) > 1 then
+        ns.settings.mapSpot = { left = left * scale, top = top * scale }
+    end
 end
 
 ---The quest window's title strip is dragged while it stands beside the map: the map moves, the window with it.
@@ -285,12 +330,18 @@ function MapDock.startMapDrag()
     end
     isMapDragged = true
     -- A map addon that moves the map by a handle of its own: the drag is its handle's, so it remembers where the
-    -- map went (moved from here, it put the map straight back where it had it)
+    -- map went (moved from here, it put the map straight back where it had it at the next opening). Looked for
+    -- afresh at each drag: a handle made or shown since the map opened is found too.
+    areHandlesKnown = false
     draggedMover = getMapMover(map)
     if draggedMover then
         runHandleScript(draggedMover, "OnDragStart")
         return
     end
+    -- A window-moving addon's press on the map's title bar first (it starts its own move and will keep the place),
+    -- then our own move: with no such addon, or with its moving switched off, the map still follows the drag
+    pressedTitle = getTitleMover(map)
+    runHandleScript(pressedTitle, "OnMouseDown")
     map:SetMovable(true)
     map:SetClampedToScreen(true)
     map:StartMoving()
@@ -310,12 +361,15 @@ function MapDock.stopMapDrag()
         MapDock.apply()
         return
     end
+    runHandleScript(pressedTitle, "OnMouseUp") -- (a window-moving addon stops its move and keeps the place)
+    pressedTitle = nil
     map:StopMovingOrSizing()
     map:SetUserPlaced(false) -- (kept by OneMoreQuest, not in the game's layout file)
     local left, top = map:GetLeft(), map:GetTop()
     if left and top then
         local scale = map:GetEffectiveScale() / UIParent:GetEffectiveScale()
         ns.settings.mapSpot = { left = left * scale, top = top * scale }
+        wasMapPlaced = true
     end
     MapDock.apply() -- (the window fitted on the screen again, where it now stands)
 end
@@ -1403,6 +1457,7 @@ function MapDock.create()
         end
     end)
     WorldMapFrame:HookScript("OnHide", function()
+        keepMapPlace(WorldMapFrame)
         -- Both keys run the game's map command, which closes the map open in either version. A key on its own version
         -- means that (the map stays closed); on the other's it asks for its own, so the map is opened again in it
         -- once the game is done closing it. Not in a fight, where an addon may not open the map: there a key closes

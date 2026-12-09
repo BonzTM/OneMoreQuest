@@ -267,6 +267,22 @@ local function fileUnderDungeons(newIndex, questId)
     end
 end
 
+---Each creature that drops an item a quest starts from notes the quest, for its tooltip: every such item's, of a
+---quest with several (not an item that drops all over the world: every creature's tooltip would name it).
+local function noteDropStarters(newIndex, questId)
+    for _, itemId in ipairs(ns.Location.getStartItemIds(questId)) do
+        local npcIds = not ns.Location.isWorldDrop(itemId) and ns.Database.getItemField(itemId, "npcDrops") or {}
+        for _, npcId in ipairs(npcIds) do
+            -- Once for a creature that drops two of the items: a quest's notes are made together, so one made
+            -- already is the last of the creature's list
+            local questIds = newIndex.startedByDropFrom[npcId]
+            if not questIds or questIds[#questIds] ~= questId then
+                appendTo(newIndex.startedByDropFrom, npcId, questId)
+            end
+        end
+    end
+end
+
 ---A quest started by an item, with no giver: filed where the item is found, and where it is handed in.
 local function fileItemStart(newIndex, questId, starterPlaces)
     local itemSource = ns.Location.getStartItemSource(questId)
@@ -276,8 +292,18 @@ local function fileItemStart(newIndex, questId, starterPlaces)
     end
 end
 
+---Each creature a quest is handed in to notes it, for its tooltip: those of the player's side, as the map marks them
+---(Location.getFinisherNpcIds).
+local function noteTakers(newIndex, questId)
+    for _, npcId in ipairs(ns.Location.getFinisherNpcIds(questId)) do
+        appendTo(newIndex.takenBy, npcId, questId)
+    end
+end
+
 local function addQuestToIndex(newIndex, questId)
     noteDependents(newIndex, questId)
+    noteTakers(newIndex, questId)
+    noteDropStarters(newIndex, questId)
     noteRequirements(newIndex, questId)
     noteDonationCandidate(newIndex, questId)
     noteInstantSteps(newIndex, questId)
@@ -379,6 +405,8 @@ local function createIndex()
         reputation = {},
         skill = {},
         spellStates = {},
+        startedByDropFrom = {}, -- [npcId] = the quests started by an item it drops, each once
+        takenBy = {}, -- [npcId] = the quests handed in to it, when it deals with the player's faction
     }
 end
 

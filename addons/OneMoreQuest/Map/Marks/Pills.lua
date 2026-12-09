@@ -155,6 +155,114 @@ function MapMarks.gatherZonePills(marks, mapId, pixelsAcross)
     return kept
 end
 
+-- A continent's quests to pick up ----------------------------------------------------------------------------------
+
+-- On a continent's map a "!" at every giver's spot would be heaps (a town's dozen on one spot), and the game shows none
+-- there. Each zone gets one "!" instead, with how many quests can be picked up there: pointed at, it lists them; clicked,
+-- the map turns to the zone, where the givers' own "!" are. (Another addon's joined-up view, OpenMap's, shows the
+-- zones' own "!" and gets none of these.)
+local BADGE_SIGN_SIZE = 20
+local CONTINENT_MILLISECONDS = 4 -- a frame's time for working out a continent's zones' quests to pick up
+local BADGE_LISTED = 5 -- quests a badge's tooltip names, the highest level first, before "and 4 more"
+local continentZones = {} -- [a continent's map] = { { zoneId, zoneMapId } }: the zones on it (they never change)
+
+---@return boolean isContinent The map is a continent's (not the world's, nor a zone's)
+local function isContinent(mapId)
+    local info = ns.Database.getMapInfo(mapId)
+    local continentType = Enum and Enum.UIMapType and Enum.UIMapType.Continent or 2
+    return type(info) == "table" and info.mapType == continentType
+end
+
+---@return { zoneId: number, zoneMapId: number }[] zones The zones on a continent's map, each once (a city as a zone
+---of its own, as the quest lists file it)
+local function getContinentZones(mapId)
+    if continentZones[mapId] then
+        return continentZones[mapId]
+    end
+    local zoneType = Enum and Enum.UIMapType and Enum.UIMapType.Zone or 3
+    local isFine, children = pcall(C_Map.GetMapChildrenInfo, mapId, zoneType, true)
+    local zones, isListed = {}, {}
+    for _, child in ipairs(isFine and type(children) == "table" and children or {}) do
+        local areaId = type(child) == "table" and ns.Database.getAreaId(child.mapID)
+        local zoneId = areaId and ns.Database.getParentZoneId(areaId)
+        if zoneId and not isListed[zoneId] then
+            isListed[zoneId] = true
+            zones[#zones + 1] = { zoneId = zoneId, zoneMapId = ns.Database.getUiMapId(zoneId) or child.mapID }
+        end
+    end
+    if #zones > 0 and ns.frameNumber > 0 then -- (none before the quest database's zones are there: asked again)
+        continentZones[mapId] = zones
+    end
+    return zones
+end
+
+local function isHigherLevel(first, second)
+    if first.level ~= second.level then
+        return (first.level or 0) > (second.level or 0)
+    end
+    return (first.title or "") < (second.title or "")
+end
+
+---@return table? badge A zone's "!" with its count, at the middle of the zone on the map; nil with nothing to pick up
+local function makeGiverBadge(zone, quests, mapId)
+    local box = #quests > 0 and getZoneBox(zone.zoneMapId, mapId)
+    if not box then
+        return nil
+    end
+    table.sort(quests, isHigherLevel)
+    local badge = makePill(zone.zoneId, zone.zoneMapId, box)
+    badge.isGiverBadge = true
+    badge.quests = quests
+    badge.giverCount = #quests
+    badge.pillWidth = BADGE_SIGN_SIZE + PILL_GAP + #tostring(#quests) * CHARACTER_WIDTH
+    return badge
+end
+
+---On a continent's map (the player's choice, and no other addon's joined-up view): each zone's quests to pick up as
+---one "!" with a count. Zones not worked out yet wait for the next frames, as with every map's (Compose's pacing).
+---@return table[] badges One for each zone with a quest to pick up
+---@return AvailableQuest[] selected The quest selected on the Available tab when on this continent: drawn at its spot
+function MapMarks.composeContinentGivers(mapId, spoilers)
+    local badges, selected = {}, {}
+    if not ns.settings.shouldShowContinentGivers or not isContinent(mapId) or ns.MapPins.getView() then
+        return badges, selected
+    end
+    local selectedQuestId = ns.Log.getHighlightedAvailableQuestId()
+    -- (a zone's list takes up to 20 ms worked out, a continent has thirty: a few milliseconds of them a frame)
+    local pacing = MapMarks.beginGiverPacing(true, CONTINENT_MILLISECONDS)
+    for _, zone in ipairs(getContinentZones(mapId)) do
+        local shown = {}
+        for _, quest in ipairs(MapMarks.getZoneGiverQuests(zone.zoneId, pacing) or {}) do
+            if MapMarks.isGiverShown(quest, spoilers) then
+                shown[#shown + 1] = quest
+                if quest.questId == selectedQuestId then
+                    selected[#selected + 1] = quest
+                end
+            end
+        end
+        badges[#badges + 1] = makeGiverBadge(zone, shown, mapId)
+    end
+    return badges, selected
+end
+
+---A zone's "!": the zone, its quests the highest level first (five, then how many more), and what a click does.
+local function showBadgeTooltip(pill, mark)
+    GameTooltip:SetOwner(pill, "ANCHOR_RIGHT")
+    GameTooltip:SetText(mark.name, 1, 0.82, 0)
+    for index, quest in ipairs(mark.quests) do
+        if index > BADGE_LISTED then
+            GameTooltip:AddLine(ns.L("and %d more", #mark.quests - BADGE_LISTED), 1, 1, 1)
+            break
+        end
+        ns.QuestTooltip.addListed(
+            GameTooltip,
+            string.format("[%d] %s", quest.level or 0, quest.title),
+            quest.questId,
+            "offer"
+        )
+    end
+end
+
 -- A dungeon's entrance as the map draws it (the game's, or OpenMap's, with its level range under it), in screen
 -- pixels round the entrance's spot: what a pill keeps clear of
 local ENTRANCE_HALF_WIDTH, ENTRANCE_ABOVE, ENTRANCE_BELOW = 24, 14, 30
@@ -192,11 +300,8 @@ local function getQuestTitle(questId)
     return ns.QuestText.getQuestName(questId) or ("Quest " .. questId)
 end
 
-local function showPillTooltip(pill)
-    local mark = pill.mark
-    if not mark then
-        return
-    end
+---A zone's pill: your quests there, those ready to hand in, and how many to pick up.
+local function showZoneTooltip(pill, mark)
     GameTooltip:SetOwner(pill, "ANCHOR_RIGHT")
     GameTooltip:SetText(mark.name, 1, 0.82, 0)
     local function addQuests(ids, prefix, color)
@@ -213,6 +318,18 @@ local function showPillTooltip(pill)
     addQuests(mark.questIds, "", { 1, 1, 1 })
     if mark.giverCount > 0 then
         GameTooltip:AddLine(ns.Lp(mark.giverCount, "%d quest to pick up", "%d quests to pick up"), 0.85, 0.81, 0.66)
+    end
+end
+
+local function showPillTooltip(pill)
+    local mark = pill.mark
+    if not mark then
+        return
+    end
+    if mark.isGiverBadge then
+        showBadgeTooltip(pill, mark)
+    else
+        showZoneTooltip(pill, mark)
     end
     if
         ns.GamepadMap
@@ -273,6 +390,46 @@ function MapMarks.createPill(parent)
     return pill
 end
 
+local PILL_COUNT_FONT, BADGE_COUNT_FONT = "GameFontHighlightSmall", "NumberFontNormal" -- (the game's numbers, on the map)
+
+---A count's font: a badge's larger than a pill's (the pills are pooled together, so each sets its own).
+local function setCountFont(text, fontName)
+    if text.fontName ~= fontName and _G[fontName] then
+        text:SetFontObject(_G[fontName])
+        text.fontName = fontName
+    end
+end
+
+---Dresses a pill as a zone's "!" on a continent: the game's "!" and the count beside it, bare on the map (no frame, no
+---name: the map names its zones).
+---@return number width, number height As drawn
+local function applyBadgeLook(pill, mark)
+    if pill.SetBackdropColor then
+        pill:SetBackdropColor(0, 0, 0, 0)
+        pill:SetBackdropBorderColor(0, 0, 0, 0)
+    end
+    pill.name:Hide()
+    pill.coin:Hide()
+    pill.questCount:Hide()
+    pill.ready.icon:Hide()
+    pill.ready.text:Hide()
+    local icon, text = pill.givers.icon, pill.givers.text
+    icon:SetSize(BADGE_SIGN_SIZE, BADGE_SIGN_SIZE)
+    icon:ClearAllPoints()
+    icon:SetPoint("LEFT", pill, "LEFT", 0, 0)
+    icon:Show()
+    setCountFont(text, BADGE_COUNT_FONT)
+    text:SetText(mark.giverCount)
+    text:SetTextColor(COUNT_COLOR[1], COUNT_COLOR[2], COUNT_COLOR[3])
+    text:ClearAllPoints()
+    text:SetPoint("LEFT", icon, "RIGHT", 1, 0)
+    text:Show()
+    local textWidth = text:GetStringWidth()
+    local width = BADGE_SIGN_SIZE + 1 + (type(textWidth) == "number" and textWidth or CHARACTER_WIDTH)
+    pill:SetWidth(width)
+    return width, PILL_HEIGHT
+end
+
 ---Dresses a pill for a zone: its name, then the coin with your quests there, the "?" and the "!" with theirs.
 ---@return number width, number height As drawn
 function MapMarks.applyPillLook(pill, mark, frameLevel)
@@ -280,11 +437,16 @@ function MapMarks.applyPillLook(pill, mark, frameLevel)
     if frameLevel then
         pill:SetFrameLevel(frameLevel)
     end
+    if mark.isGiverBadge then
+        return applyBadgeLook(pill, mark)
+    end
     if pill.SetBackdropColor then
         pill:SetBackdropColor(FILL[1], FILL[2], FILL[3], FILL[4])
         local edge = mark.isFocused and HOT_EDGE or EDGE
         pill:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1)
     end
+    pill.givers.icon:SetSize(SIGN_SIZE, SIGN_SIZE)
+    setCountFont(pill.givers.text, PILL_COUNT_FONT)
     local x = PILL_SIDE
     local function place(region, width)
         region:ClearAllPoints()

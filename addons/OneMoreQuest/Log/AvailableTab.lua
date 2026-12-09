@@ -179,6 +179,7 @@ end
 
 local function toggleLowLevel()
     ns.settings.shouldShowLowLevel = not ns.settings.shouldShowLowLevel
+    ns.Availability.setGameLowLevelTracking(ns.settings.shouldShowLowLevel)
     -- Everything that lists or marks quests to pick up follows: this list, the map's and the minimap's "!"
     ns.Availability.invalidate()
     ns.queueRefresh()

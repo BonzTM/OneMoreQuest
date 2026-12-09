@@ -137,7 +137,7 @@ local function judgeDrop(questId, level, context)
     local open = context.book and context.book.open and context.book.open[questId]
     local days = open and open.acceptedAt and math.floor((context.now - open.acceptedAt) / 86400) or 0
     local player = context.player
-    if level > 0 and player.level - level > ns.Availability.getTrivialGap(player.level) then
+    if level > 0 and ns.Availability.isTrivial(questId, player) then
         return 3, ns.L("Grey: no experience left in it"), days
     end
     local continent = context.playerContinent and zoneId and getContinentMapId(zoneId)

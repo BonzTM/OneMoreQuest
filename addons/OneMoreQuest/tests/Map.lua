@@ -476,6 +476,9 @@ test("quest tooltips show the experience on the title line, and the details whil
         function tooltip:IsShown()
             return self.isShown
         end
+        function tooltip:NumLines()
+            return #self.lines
+        end
         return tooltip
     end
     local function hasText(tooltip, wanted)
@@ -520,7 +523,8 @@ test("quest tooltips show the experience on the title line, and the details whil
     end
     tooltip = createTooltip()
     expectEqual(ns.QuestTooltip.addDetails(tooltip, 201), true, "details with Shift")
-    expectEqual(hasText(tooltip, "Rewards: 2,850 XP"), true, "the rewards")
+    expectEqual(hasText(tooltip, "XP"), false, "the experience is on the title line: not said again")
+    expectEqual(hasText(tooltip, "From level"), false, "nor the level of a quest the character can take")
     expectEqual(hasText(tooltip, "Turn in to Envoy Maldrek"), true, "where it is handed in")
     ns.QuestTooltip.addHint(tooltip)
     expectEqual(hasText(tooltip, "Hold Shift"), false, "no hint while Shift is held")
@@ -1279,6 +1283,56 @@ test("zoomed far out, a zone too small on screen gathers its marks into one pill
         expectEqual(few[1].kind ~= "zonePill" and few[2].kind ~= "zonePill", true, "neither is a pill")
     end)
     C_Map.GetMapRectOnMap, ns.MapMarks.ARE_PILLS_ON = savedRect, savedOn
+    if not isFine then
+        error(problem, 0)
+    end
+end)
+
+test("a continent's map shows each zone's quests to pick up as one bare \"!\" with a count", function()
+    local ns = createAddon()
+    ns.Availability.prepare()
+    local zone = ns.Database.getAreaId(1420)
+    local saved = { C_Map.GetMapRectOnMap, C_Map.GetMapChildrenInfo }
+    C_Map.GetMapRectOnMap = function()
+        return 0.4, 0.5, 0.4, 0.6
+    end
+    C_Map.GetMapChildrenInfo = function(mapId)
+        return mapId == 1415 and { { mapID = 1420, mapType = 3 } } or {}
+    end
+    local isFine, problem = pcall(function()
+        local offered = 0
+        for _, quest in ipairs(ns.Availability.getQuests(zone, { shouldIncludeEntrances = true })) do
+            offered = offered + (ns.MapMarks.isGiverShown(quest) and 1 or 0)
+        end
+        expectEqual(offered > 1, true, "(Tirisfal has quests to pick up)")
+        local badges = {}
+        for _, mark in ipairs(ns.MapMarks.compose(1415)) do
+            if mark.isGiverBadge then
+                badges[#badges + 1] = mark
+            end
+        end
+        expectEqual(#badges, 1, "one badge for the zone")
+        local badge = badges[1]
+        expectEqual(badge.kind, "zonePill", "drawn as a zone's pill")
+        expectEqual(badge.giverCount, offered, "counting the zone's quests to pick up")
+        expectEqual(badge.x, 0.45, "at the zone's middle across")
+        expectEqual(math.abs(badge.y - 0.5) < 1e-9, true, "and down")
+        expectEqual(badge.zoneMapId, 1420, "a click opens the zone's map")
+        local levels = {}
+        for index, quest in ipairs(badge.quests) do
+            levels[index] = quest.level
+        end
+        expectEqual(levels[1] >= levels[#levels], true, "its tooltip lists the highest level first")
+        expectEqual(#getMarks(ns.MapMarks.compose(1415), "giver"), 0, 'no giver\'s own "!" on the continent')
+        expectEqual(#getMarks(ns.MapMarks.compose(1420), "giver") > 0, true, "they stay on the zone's map")
+        ns.settings.shouldShowContinentGivers = false
+        local isAnyBadge = false
+        for _, mark in ipairs(ns.MapMarks.compose(1415)) do
+            isAnyBadge = isAnyBadge or mark.isGiverBadge == true
+        end
+        expectEqual(isAnyBadge, false, "switched off: none")
+    end)
+    C_Map.GetMapRectOnMap, C_Map.GetMapChildrenInfo = saved[1], saved[2]
     if not isFine then
         error(problem, 0)
     end
@@ -3072,7 +3126,7 @@ test("on a square minimap, what is drawn reaches into its corners, so nothing po
 end)
 test('hovering the game\'s own "!" or "?" on the minimap lists what that person offers and takes', function()
     local ns = createAddon()
-    local lines, _, questIds = ns.MapHover.composeGameMarkLines({
+    local lines, kinds, questIds = ns.MapHover.composeGameMarkLines({
         -- A shared "!": the person's name first, then each quest, as the marks are composed
         {
             kind = "giver",
@@ -3090,16 +3144,8 @@ test('hovering the game\'s own "!" or "?" on the minimap lists what that person 
         5,
         "each quest offered, and each to hand in; not the person's name (the game's tooltip says it); nothing else"
     )
-    expectEqual(
-        lines[1]:find("AvailableQuestIcon", 1, true) ~= nil and lines[1]:find("Bloodscalp Ears", 1, true) ~= nil,
-        true,
-        'an offer with the "!"'
-    )
-    expectEqual(
-        lines[3]:find("ActiveQuestIcon", 1, true) ~= nil and lines[3]:find("Trollbane", 1, true) ~= nil,
-        true,
-        'a hand-in with the "?", its title only'
-    )
+    expectEqual(kinds[1] .. " " .. lines[1], "offer [38] Bloodscalp Ears", 'an offer, for its "!"')
+    expectEqual(kinds[3] .. " " .. lines[3], "turnIn [36] Trollbane", 'a hand-in, for its "?": its title only')
     expectEqual(lines[4]:find("Envoy Maldrek", 1, true), nil, "a single giver's line without the person's name")
     expectEqual(
         lines[5]:find("Wait for It", 1, true) ~= nil,
@@ -3111,11 +3157,22 @@ test('hovering the game\'s own "!" or "?" on the minimap lists what that person 
         "189,581,638,201,605",
         "each line knows its quest, for its level and experience"
     )
-    -- With the level, group mark and experience, as every quest tooltip: the "!" icon stays in front of the level
+    -- As every listed quest: the "!" in its kind's colour, then the level and the title
+    local listed = { lines = {} }
+    function listed:AddLine(text)
+        self.lines[#self.lines + 1] = text
+    end
+    function listed:AddDoubleLine(text)
+        self.lines[#self.lines + 1] = text
+    end
+    function listed:NumLines()
+        return #self.lines
+    end
+    ns.QuestTooltip.addListed(listed, lines[4], 201, kinds[4])
     expectEqual(
-        ns.QuestTooltip.formatTitle(lines[4], 201):find("AvailableQuestIcon:0|t [13] Bandit Trouble", 1, true) ~= nil,
-        true,
-        "the icon, then the level and the title"
+        listed.lines[1],
+        ns.MapMarks.formatQuestSign(201, false) .. " [13] Bandit Trouble",
+        "the sign, then the level and the title"
     )
     expectEqual(#ns.MapHover.composeGameMarkLines({}), 0, "nobody under the cursor: nothing")
 end)

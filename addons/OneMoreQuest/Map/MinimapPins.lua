@@ -49,8 +49,8 @@ local RIM = 0.94 -- how far out a rim pin sits, as a fraction of the radius
 local MOVE_SECONDS = 0.05 -- how often to check whether anything the minimap shows has changed
 local FULL_MOVE_SECONDS = 1 -- and placed again in any case, as often as this
 local STATE_STEP_PIXELS = 0.5 -- the player's moves, as the minimap shows them, that place the marks again
--- The minimap's shape, from GetMinimapShape (minimap addons provide it; the game's minimap is round): for each
--- quarter whether its edge is round. Quarters as LibDBIcon and HereBeDragons number them, up positive: 1 lower
+-- The minimap's shape, from GetMinimapShape (Forever's own minimap answers SQUARE; minimap addons give theirs):
+-- for each quarter whether its edge is round. Quarters as LibDBIcon and HereBeDragons number them, up positive: 1 lower
 -- right, 2 lower left, 3 upper right, 4 upper left.
 local SHAPES = {
     ROUND = { true, true, true, true },

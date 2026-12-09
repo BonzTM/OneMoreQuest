@@ -300,11 +300,11 @@ local function leaveOutHostileTowns(places)
     return #reachable > 0 and reachable or places
 end
 
-function Location.getFinisherPlaces(questId)
-    local places, finisherName = {}, nil
+---@return number[] npcIds The creatures a quest is handed in to. A quest both factions can do is handed in to one
+---person on each side: only the player's side counts. When none is marked friendly, they are all kept, so the quest
+---still has somewhere to go.
+function Location.getFinisherNpcIds(questId)
     local finishedBy = ns.Database.getQuestField(questId, "finishedBy") or {}
-    -- A quest both factions can do is handed in to one person on each side: only the player's side counts.
-    -- When none is marked friendly, they are all kept, so the quest still has somewhere to go.
     local finisherNpcIds = {}
     for _, npcId in ipairs(finishedBy[1] or {}) do
         if ns.Database.isNpcFriendly(npcId) then
@@ -312,9 +312,15 @@ function Location.getFinisherPlaces(questId)
         end
     end
     if #finisherNpcIds == 0 then
-        finisherNpcIds = finishedBy[1] or {}
+        return finishedBy[1] or {}
     end
-    for _, npcId in ipairs(finisherNpcIds) do
+    return finisherNpcIds
+end
+
+function Location.getFinisherPlaces(questId)
+    local places, finisherName = {}, nil
+    local finishedBy = ns.Database.getQuestField(questId, "finishedBy") or {}
+    for _, npcId in ipairs(Location.getFinisherNpcIds(questId)) do
         addNpcPlaces(places, npcId)
         finisherName = finisherName or ns.Database.getNpcField(npcId, "name")
     end
@@ -893,21 +899,33 @@ end
 
 local MAX_ITEM_SOURCES = 15 -- an item with more kinds of source than this drops all over the world
 
----The item that starts a quest and where it comes from. An item that drops from creatures all over the world
----comes from nowhere in particular: it has no places and no named source.
+---@return number[] itemIds The items a quest starts from: one for most, several where each drops elsewhere
+function Location.getStartItemIds(questId)
+    local startedBy = ns.Database.getQuestField(questId, "startedBy") or {}
+    return startedBy[3] or {}
+end
+
+---@return boolean isWorldDrop The item drops from creatures and objects all over the world: from nowhere in particular
+function Location.isWorldDrop(itemId)
+    local npcIds, objectIds =
+        ns.Database.getItemField(itemId, "npcDrops") or {}, ns.Database.getItemField(itemId, "objectDrops") or {}
+    return #npcIds + #objectIds > MAX_ITEM_SOURCES
+end
+
+---The item that starts a quest (the first, of a quest with several) and where it comes from. An item that drops from
+---creatures all over the world comes from nowhere in particular: it has no places and no named source.
 ---@return { itemId: number, itemName: string, sourceName: string?, places: table[], isWorldDrop: boolean }? source nil when no item starts the quest
 function Location.getStartItemSource(questId)
-    local startedBy = ns.Database.getQuestField(questId, "startedBy") or {}
-    local itemId = (startedBy[3] or {})[1]
+    local itemId = Location.getStartItemIds(questId)[1]
     if not itemId then
         return nil
     end
     local itemName = ns.Database.getItemField(itemId, "name") or ns.L("an item")
-    local npcIds, objectIds =
-        ns.Database.getItemField(itemId, "npcDrops") or {}, ns.Database.getItemField(itemId, "objectDrops") or {}
-    if #npcIds + #objectIds > MAX_ITEM_SOURCES then
+    if Location.isWorldDrop(itemId) then
         return { itemId = itemId, itemName = itemName, places = {}, isWorldDrop = true }
     end
+    local npcIds, objectIds =
+        ns.Database.getItemField(itemId, "npcDrops") or {}, ns.Database.getItemField(itemId, "objectDrops") or {}
     local places = {}
     addItemPlaces(places, itemId)
     local npcId, objectId = npcIds[1], objectIds[1]

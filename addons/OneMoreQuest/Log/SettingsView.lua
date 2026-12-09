@@ -1240,14 +1240,6 @@ local function addOverview(y)
     return ns.LogSettingsIntegrations.addOverviewLine(y + 4)
 end
 
-local function countMissed()
-    local count = 0
-    for _ in pairs(ns.settings.missedQuests) do
-        count = count + 1
-    end
-    return count
-end
-
 -- The addon's language: the game's dropdown, each language with its flag and named in itself (never translated, so
 -- a player looking for theirs reads it), in a font with every Czech letter whatever the language now
 local FLAGS = "Interface\\AddOns\\" .. ns.ADDON_FOLDER .. "\\Media\\Flags\\"
@@ -1340,7 +1332,7 @@ local function addAbout(y)
     y = addSettingsHeading(y + 4, ns.L("Language"))
     y = addLanguageDropdown(y)
     y = addSettingsHeading(y, ns.L("Quests the game showed"))
-    local missedCount = countMissed()
+    local missedCount = ns.GameOffers.getMissedCount()
     y = addBody(
         y,
         missedCount == 0 and ns.L("Every quest the game offered was already listed.")

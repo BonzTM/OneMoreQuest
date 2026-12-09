@@ -118,6 +118,15 @@ the log's, so `GetQuest` answers it (check for nil all the same: the log may cha
 event fires only on a change: putting in focus the quest already in focus tells nothing (accepting a quest may focus
 it, as the game does).
 
+### Quest menus
+
+OneMoreQuest's quest menus (a right click on a quest in its quest window or tracker) are the game's menus, tagged
+`"MENU_ONEMOREQUEST_QUEST"` with context data `{ questID = number }`. Add entries with
+`Menu.ModifyMenu("MENU_ONEMOREQUEST_QUEST", function(owner, root, contextData) ... end)`; no interface or integration
+is needed. MUST read the quest from `contextData.questID`; MUST NOT read it from `owner` (a pooled row) or keep
+`contextData` (a new table each menu). Entries come after OneMoreQuest's. Not called with the gamepad interface on
+(OneMoreQuest draws those menus itself).
+
 ## The descriptor
 
 | Field                | Type     | Required | Rule                                                                                      |

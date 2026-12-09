@@ -261,7 +261,7 @@ function TrackerSections.showTooltip(owner, line)
     if not (line and line.itemId and GameTooltip and GameTooltip.SetItemByID) then
         return false
     end
-    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+    GameTooltip:SetOwner(owner, ns.Tracker.getTooltipAnchor())
     GameTooltip:SetItemByID(line.itemId)
     GameTooltip:Show()
     return true

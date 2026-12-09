@@ -94,3 +94,29 @@ expect(
     "with them switched off in Questie, OneMoreQuest's lines are back"
 )
 G.C_AddOns.IsAddOnLoaded, G.Questie = isLoaded, nil
+
+-- A person's tooltip lists the quests they have for the character, as their "!" does
+local offered, giverNpcId
+for _, quest in ipairs((addon.Availability.getQuests(addon.Model.getPlayer().zoneId, { shouldShowLowLevel = true }))) do
+    local starters = (D.Quest.Get(quest.questId, "startedBy") or {})[1] or {}
+    if
+        not offered
+        and quest.startType == "npc"
+        and not quest.availableAtLevel
+        and not quest.blocker
+        and starters[1]
+    then
+        offered, giverNpcId = quest, starters[1]
+    end
+end
+expect(offered ~= nil, "a quest is to be had from someone in the zone")
+hoverCreature(giverNpcId)
+wait(0.1)
+text = tooltipText()
+print(text)
+expect(text:find("] " .. offered.title, 1, true), "hovering its giver names the quest (" .. offered.title .. ")")
+expect(text:find("!|r [", 1, true), 'with the "!" before it')
+addon.settings.shouldShowStarterQuests = false
+hoverCreature(giverNpcId)
+expect(not tooltipText():find(offered.title, 1, true), "switched off in the settings: nothing added")
+addon.settings.shouldShowStarterQuests = true

@@ -134,7 +134,7 @@ ns.Locale.add("ko", {
     -- Quest tooltips: experience, and the details with Shift held
     ["%s XP"] = "경험치 %s",
     ["Hold Shift for details"] = "Shift를 누르면 상세 정보",
-    ["Rewards: %s"] = "보상: %s",
+    ["Then %d more quest in its chain"] = "이후 연퀘 %d개 더",
     ["From level %d"] = "%d레벨부터",
     ["Turn in to %s, %s"] = "완료: %s, %s",
     ["Show quests to pick up"] = "수락 가능 퀘스트 표시",

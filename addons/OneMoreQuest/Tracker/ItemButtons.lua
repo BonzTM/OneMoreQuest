@@ -19,7 +19,7 @@ local function showTooltip(button)
     if not button.item then
         return
     end
-    GameTooltip:SetOwner(button, "ANCHOR_LEFT")
+    GameTooltip:SetOwner(button, ns.Tracker.getTooltipAnchor())
     if button.item.link:find("|H", 1, true) then
         GameTooltip:SetHyperlink(button.item.link)
     elseif button.item.itemId and GameTooltip.SetItemByID then

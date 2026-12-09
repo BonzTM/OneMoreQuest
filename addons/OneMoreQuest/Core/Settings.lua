@@ -269,28 +269,9 @@ local function useGameIconColours()
     ns.Log.refresh()
 end
 
----The game's own minimap tracking of low-level quests (its grey "!" over an NPC near you, which no addon can hide one
----by one) set as OneMoreQuest's switch is: once, as the switch is flipped, so a choice made in the game's tracking
----menu afterwards stands. Found by its filter, whatever the client's language; by its English name on a client
----without filters.
+---The game's own minimap tracking of low-level quests (its grey "!" over an NPC near you) follows the switch.
 local function setGameLowLevelTracking(isOn)
-    local minimap = C_Minimap
-    if not (minimap and minimap.GetNumTrackingTypes and minimap.GetTrackingInfo and minimap.SetTracking) then
-        return
-    end
-    local wanted = Enum and Enum.MinimapTrackingFilter and Enum.MinimapTrackingFilter.TrivialQuests
-    for index = 1, minimap.GetNumTrackingTypes() or 0 do
-        local info = minimap.GetTrackingInfo(index)
-        local filter = wanted and minimap.GetTrackingFilter and minimap.GetTrackingFilter(index)
-        local isLowLevel = (filter and filter.filterID == wanted)
-            or (not wanted and info and info.name == "Low-Level Quests")
-        if isLowLevel then
-            if info and info.active ~= isOn then
-                minimap.SetTracking(index, isOn)
-            end
-            return
-        end
-    end
+    ns.Availability.setGameLowLevelTracking(isOn)
 end
 
 ---@return boolean isOn A look of ours is chosen for the areas (and the map marks are on): its fill and outline apply
@@ -811,6 +792,14 @@ SettingsPage.SECTIONS = {
                         key = "shouldHideMarksOnContinents",
                         label = "No marks on continent and world maps",
                         note = "Those maps stay clean; a zone's map shows everything.",
+                    },
+                    {
+                        key = "shouldShowContinentGivers",
+                        label = "Quests to pick up on continent maps",
+                        note = 'One "!" for each zone, with how many quests you can pick up there. Click it for the zone.',
+                        isAvailable = function()
+                            return ns.settings.shouldHideMarksOnContinents ~= true
+                        end,
                     },
                     { key = "shouldShowMinimapPins", label = "Show quest marks on the minimap" },
                     (function()
@@ -1375,6 +1364,11 @@ SettingsPage.SECTIONS = {
                         key = "shouldShowUnitQuests",
                         label = "Quest drops on their tooltips",
                         note = "Hovering a creature, or your target's portrait, shows the quest items it drops with their chances, and the kills it counts for.",
+                    },
+                    {
+                        key = "shouldShowStarterQuests",
+                        label = "Quests they give, take and drop",
+                        note = "Hovering a creature names the quests it gives and those an item it drops would start, those you can take now, and the quests ready to hand in to it. Hovering an item that starts a quest names it.",
                     },
                     {
                         key = "shouldCountKills",

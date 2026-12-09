@@ -19,22 +19,13 @@ local function isHandingIn()
     return ns.settings.shouldAutoTurnIn == true and not isOverridden()
 end
 
----@return boolean isGrey The quest is so far below the player that the game greys it: the game's own word when it
----gives one, else its level against the game's grey range (Availability.getTrivialGap)
+---@return boolean isGrey The quest is so far below the player that the game greys it (Availability.isTrivial)
 function AutoQuest.isGrey(questId)
     questId = tonumber(questId)
     if not questId or questId <= 0 then
         return false
     end
-    if C_QuestLog and C_QuestLog.IsQuestTrivial then
-        local isFine, isTrivial = pcall(C_QuestLog.IsQuestTrivial, questId)
-        if isFine and type(isTrivial) == "boolean" then
-            return isTrivial
-        end
-    end
-    local questLevel = tonumber(ns.Database.getQuestField(questId, "questLevel")) or 0
-    local playerLevel = UnitLevel and UnitLevel("player") or 0
-    return questLevel > 0 and playerLevel - questLevel > ns.Availability.getTrivialGap(playerLevel, "player")
+    return ns.Availability.isTrivial(questId, ns.Availability.getPlayer())
 end
 
 ---A quest offered in full (its text and Accept button): accepted, unless it is grey. The dialog opens straight on
@@ -49,6 +40,10 @@ function AutoQuest.handleDetail()
         return
     end
     if AutoQuest.isGrey(GetQuestID and GetQuestID()) then
+        return
+    end
+    -- A quest that flags the player for PvP is theirs to accept: the game's own Accept button asks first
+    if QuestFlagsPVP and QuestFlagsPVP() then
         return
     end
     if AcceptQuest then
