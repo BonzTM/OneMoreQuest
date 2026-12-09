@@ -540,11 +540,24 @@ local function readExplored(uiMapId)
 end
 
 -- The game's own answer for one spot, asked once a spot (a tenth of a map percent) until the fog changes:
--- [uiMapId * SPOT_KEY_MAP + x tenths * SPOT_KEY_ROW + y tenths] = explored (tenths run 0 to 1000)
+-- [uiMapId * SPOT_KEY_MAP + x tenths * SPOT_KEY_ROW + y tenths] = explored, or SPOT_UNANSWERED (tenths run 0 to 1000)
 local exploredSpots, exploredSpotCount = {}, 0
 local SPOT_KEY_MAP, SPOT_KEY_ROW = 1e8, 1e4
 local SPOT_CACHE_LIMIT = 20000 -- spots kept; the cache starts over past this
+local SPOT_UNANSWERED = "unanswered" -- kept for a spot the game failed on: a map's every mark would ask it again
 local spotVector -- one vector for every question (no garbage per spot)
+
+---@return boolean|string answer The game's answer for the spot: explored where it names an explored area, fog where
+---it names none, SPOT_UNANSWERED where the question itself failed
+local function readExploredSpot(uiMapId, x, y)
+    spotVector = spotVector or CreateVector2D(0, 0)
+    spotVector:SetXY(x / 100, y / 100)
+    local isFine, areaIds = pcall(C_MapExplorationInfo.GetExploredAreaIDsAtPosition, uiMapId, spotVector)
+    if not isFine then
+        return SPOT_UNANSWERED
+    end
+    return type(areaIds) == "table" and next(areaIds) ~= nil
+end
 
 ---@return boolean? isExplored The game's answer for the spot (C_MapExplorationInfo.GetExploredAreaIDsAtPosition): the
 ---areas explored there, none where the fog lies. Nil where the client cannot say.
@@ -554,22 +567,18 @@ local function askExploredSpot(uiMapId, x, y)
         return nil
     end
     local key = uiMapId * SPOT_KEY_MAP + math.floor(x * 10 + 0.5) * SPOT_KEY_ROW + math.floor(y * 10 + 0.5)
-    local isExplored = exploredSpots[key]
-    if isExplored ~= nil then
-        return isExplored
+    local answer = exploredSpots[key]
+    if answer == nil then
+        answer = readExploredSpot(uiMapId, x, y)
+        if exploredSpotCount >= SPOT_CACHE_LIMIT then
+            exploredSpots, exploredSpotCount = {}, 0
+        end
+        exploredSpots[key], exploredSpotCount = answer, exploredSpotCount + 1
     end
-    spotVector = spotVector or CreateVector2D(0, 0)
-    spotVector:SetXY(x / 100, y / 100)
-    local isFine, areaIds = pcall(info.GetExploredAreaIDsAtPosition, uiMapId, spotVector)
-    if not isFine then
+    if answer == SPOT_UNANSWERED then
         return nil
     end
-    isExplored = type(areaIds) == "table" and next(areaIds) ~= nil
-    if exploredSpotCount >= SPOT_CACHE_LIMIT then
-        exploredSpots, exploredSpotCount = {}, 0
-    end
-    exploredSpots[key], exploredSpotCount = isExplored, exploredSpotCount + 1
-    return isExplored
+    return answer
 end
 
 ---@return boolean hasFog The game draws fog over this map. A map without fog (a city's, a battleground's) gives no

@@ -211,3 +211,23 @@ test("a map the game draws no fog on is explored everywhere, a zone's map is not
         expectEqual(ns.Spoilers.isExplored(1637, 50, 50), true, "without the flag, a capital is still known")
     end)
 end)
+
+test("a spot the game fails on is asked once, and read from the explored textures instead", function()
+    local ns = createAddon()
+    local asked = 0
+    local exploration = {
+        GetExploredAreaIDsAtPosition = function()
+            asked = asked + 1
+            error("the game refuses the question")
+        end,
+    }
+    withMaps({ exploration = exploration }, function()
+        ns.Spoilers.setPreset("hints")
+        ns.Spoilers.reset()
+        expectEqual(ns.Spoilers.isExplored(85, 70, 70), true, "no answer and no textures to read: nothing hidden")
+        expectEqual(ns.Spoilers.isExplored(85, 70, 70), true, "the same on asking again")
+        expectEqual(asked, 1, "the failed question is not repeated")
+        ns.Spoilers.isExplored(85, 30, 30)
+        expectEqual(asked, 2, "another spot is its own question")
+    end)
+end)
