@@ -6,8 +6,6 @@ local _, ns = ...
 local GiverTooltip = {}
 ns.GiverTooltip = GiverTooltip
 
-local GIVERS = 1 -- startedBy and finishedBy: creatures first, then objects, then items
-
 ---@return boolean isTold Who gives a quest may be told (Spoilers' "pickup": always, once the giver was met, never), as
 ---the map's "!" tells it
 local function isGiverTold(questId, npcId)
@@ -58,26 +56,21 @@ function GiverTooltip.composeGiven(npcId)
     return questIds
 end
 
----@return boolean isTaker The creature is one a quest is handed in to
-local function isTakerOf(questId, npcId)
-    local finishedBy = ns.Database.getQuestField(questId, "finishedBy") or {}
-    for _, takerId in ipairs(finishedBy[GIVERS] or {}) do
-        if takerId == npcId then
-            return true
-        end
-    end
-    return false
+---@return boolean isReady The quest is in the log and ready to hand in
+local function isReadyToHandIn(questId)
+    return ns.QuestState.isInLog(questId) and ns.QuestState.getQuest(questId).isComplete
 end
 
----@return number[] questIds The quests of the log, ready to hand in, that this creature takes back
+---@return number[] questIds The quests of the log, ready to hand in, that this creature takes back. Read from the
+---index's list of what the creature takes (most creatures take nothing: their tooltips ask nothing of the log), which
+---leaves out a taker of the other faction as the map's "?" does.
 function GiverTooltip.composeTurnIns(npcId)
     local questIds = {}
     if not npcId then
         return questIds
     end
-    for _, questId in ipairs(ns.QuestState.getLogQuestIds()) do
-        local quest = ns.QuestState.getQuest(questId)
-        if quest and quest.isComplete and isTakerOf(questId, npcId) and isTakerTold(questId, npcId) then
+    for _, questId in ipairs(ns.Availability.getTakenQuestIds(npcId)) do
+        if isReadyToHandIn(questId) and isTakerTold(questId, npcId) then
             questIds[#questIds + 1] = questId
         end
     end

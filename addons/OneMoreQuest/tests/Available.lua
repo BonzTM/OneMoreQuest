@@ -1378,3 +1378,29 @@ test(
         expectEqual(#ns.StarterTooltip.composeCreatureLines(9003), 0, "Purist: nothing")
     end
 )
+
+---Changes some rows' fields in the quest database for the rest of a test (each test installs a fresh one).
+local function overrideFields(entity, rows)
+    local original = LibQuestieDB[entity].Get
+    LibQuestieDB[entity].Get = function(id, field)
+        local row = rows[id]
+        if row and row[field] ~= nil then
+            return row[field]
+        end
+        return original(id, field)
+    end
+end
+
+test("a giver or taker of the other faction says nothing of a quest both factions have", function()
+    local ns, state = createAddon()
+    ns.Spoilers.create()
+    -- Fresh Start, given and taken back by Deathguard Morris (Horde) and by Captain Vance (Alliance)
+    overrideFields("Quest", { [501] = { startedBy = { { 9003, 9005 } }, finishedBy = { { 9003, 9005 } } } })
+    ns.Availability.prepare()
+    expectEqual(ns.GiverTooltip.composeGiven(9003)[1], 501, "the Horde's giver offers it")
+    expectEqual(#ns.GiverTooltip.composeGiven(9005), 0, "the Alliance's will not talk to an undead: no line")
+    setQuest(state, 501, true)
+    expectEqual(ns.GiverTooltip.composeTurnIns(9003)[1], 501, "handed in to the Horde's")
+    expectEqual(#ns.GiverTooltip.composeTurnIns(9005), 0, "not to the Alliance's")
+    expectEqual(#ns.StarterTooltip.composeCreatureLines(9005), 0, "so his tooltip has no quest line")
+end)

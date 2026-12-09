@@ -300,11 +300,11 @@ local function leaveOutHostileTowns(places)
     return #reachable > 0 and reachable or places
 end
 
-function Location.getFinisherPlaces(questId)
-    local places, finisherName = {}, nil
+---@return number[] npcIds The creatures a quest is handed in to. A quest both factions can do is handed in to one
+---person on each side: only the player's side counts. When none is marked friendly, they are all kept, so the quest
+---still has somewhere to go.
+function Location.getFinisherNpcIds(questId)
     local finishedBy = ns.Database.getQuestField(questId, "finishedBy") or {}
-    -- A quest both factions can do is handed in to one person on each side: only the player's side counts.
-    -- When none is marked friendly, they are all kept, so the quest still has somewhere to go.
     local finisherNpcIds = {}
     for _, npcId in ipairs(finishedBy[1] or {}) do
         if ns.Database.isNpcFriendly(npcId) then
@@ -312,9 +312,15 @@ function Location.getFinisherPlaces(questId)
         end
     end
     if #finisherNpcIds == 0 then
-        finisherNpcIds = finishedBy[1] or {}
+        return finishedBy[1] or {}
     end
-    for _, npcId in ipairs(finisherNpcIds) do
+    return finisherNpcIds
+end
+
+function Location.getFinisherPlaces(questId)
+    local places, finisherName = {}, nil
+    local finishedBy = ns.Database.getQuestField(questId, "finishedBy") or {}
+    for _, npcId in ipairs(Location.getFinisherNpcIds(questId)) do
         addNpcPlaces(places, npcId)
         finisherName = finisherName or ns.Database.getNpcField(npcId, "name")
     end

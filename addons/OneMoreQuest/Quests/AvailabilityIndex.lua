@@ -283,17 +283,29 @@ local function fileItemStart(newIndex, questId, starterPlaces)
     end
 end
 
----Each creature that gives a quest notes it, for its tooltip.
+---Each creature that gives a quest notes it, for its tooltip. Not a giver of the other faction, who will not talk to
+---the player: a quest of both factions names one on each side (the map's rule, Location.getStarterPlaces).
 local function noteGivers(newIndex, questId)
     local startedBy = ns.Database.getQuestField(questId, "startedBy") or {}
     for _, npcId in ipairs(startedBy[1] or {}) do
-        appendTo(newIndex.givenBy, npcId, questId)
+        if ns.Database.isNpcFriendly(npcId) then
+            appendTo(newIndex.givenBy, npcId, questId)
+        end
+    end
+end
+
+---Each creature a quest is handed in to notes it, for its tooltip: those of the player's side, as the map marks them
+---(Location.getFinisherNpcIds).
+local function noteTakers(newIndex, questId)
+    for _, npcId in ipairs(ns.Location.getFinisherNpcIds(questId)) do
+        appendTo(newIndex.takenBy, npcId, questId)
     end
 end
 
 local function addQuestToIndex(newIndex, questId)
     noteDependents(newIndex, questId)
     noteGivers(newIndex, questId)
+    noteTakers(newIndex, questId)
     noteRequirements(newIndex, questId)
     noteDonationCandidate(newIndex, questId)
     noteInstantSteps(newIndex, questId)
@@ -396,7 +408,8 @@ local function createIndex()
         skill = {},
         spellStates = {},
         startedByDropFrom = {}, -- [npcId] = the quests started by an item it drops
-        givenBy = {}, -- [npcId] = the quests it gives
+        givenBy = {}, -- [npcId] = the quests it gives, when it deals with the player's faction
+        takenBy = {}, -- [npcId] = the quests handed in to it, likewise
     }
 end
 

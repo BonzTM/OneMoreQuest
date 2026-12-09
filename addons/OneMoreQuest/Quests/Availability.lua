@@ -1494,9 +1494,16 @@ function Availability.getDropStartedQuestIds(npcId)
     return index and index.startedByDropFrom and index.startedByDropFrom[npcId] or {}
 end
 
----@return number[] questIds The quests a creature gives (whoever may take them); empty while the index is not built
+---@return number[] questIds The quests a creature gives (whoever may take them), none when it will not deal with the
+---player's faction; empty while the index is not built
 function Availability.getGivenQuestIds(npcId)
     return index and index.givenBy and index.givenBy[npcId] or {}
+end
+
+---@return number[] questIds The quests handed in to a creature (whether in the log or not), none when it will not
+---deal with the player's faction; empty while the index is not built
+function Availability.getTakenQuestIds(npcId)
+    return index and index.takenBy and index.takenBy[npcId] or {}
 end
 
 ---@return boolean isOpen A quest started by an item can be picked up now, and is not far above the player (the
