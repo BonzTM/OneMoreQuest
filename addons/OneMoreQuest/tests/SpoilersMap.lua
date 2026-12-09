@@ -632,3 +632,17 @@ test(
         end
     end
 )
+
+test("quests to pick up as hints: a camp shares one hint, which tells the stretch of land and no more", function()
+    local ns = createAddon()
+    local first = ns.MapMarks.getHintPlace({ zoneId = 85, x = 61, y = 52 })
+    local second = ns.MapMarks.getHintPlace({ zoneId = 85, x = 68.5, y = 58 })
+    expectEqual(first.x == second.x and first.y == second.y, true, "two givers of one stretch: the same spot")
+    expectEqual(first.x > 60 and first.x < 70 and first.y > 50 and first.y < 60, true, "inside the stretch")
+    local third = ns.MapMarks.getHintPlace({ zoneId = 85, x = 71, y = 52 })
+    expectEqual(third.x > 70 and third.x < 80, true, "the next stretch has its own")
+    local edge = ns.MapMarks.getHintPlace({ zoneId = 85, x = 100, y = 100 })
+    expectEqual(edge.x < 100 and edge.y < 100, true, "a place on the map's edge: inside the last stretch")
+    local place = { zoneId = 85, x = 61, y = 52 }
+    expectEqual(ns.MapMarks.getHintPlace(place), ns.MapMarks.getHintPlace(place), "the same table for the same place")
+end)

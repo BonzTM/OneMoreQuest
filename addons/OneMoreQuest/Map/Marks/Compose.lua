@@ -1187,11 +1187,17 @@ function MapMarks.isGiverHinted(spoilers, quest)
     return spoilers ~= nil and spoilers.isPickupHinted(quest)
 end
 
--- A hint's spot: the place moved off by a step whose direction is fixed by the stretch of land it is in (about a
--- tenth of the zone), so the quests of one camp share their hint's spot and it never sits on any giver
-local HINT_STEP = 4 -- in the zone map's percent
-local HINT_GRID = 10 -- the stretch of land whose places share the step's direction, in percent
+-- A hint's spot: one for each stretch of land (a tenth of the zone each way), somewhere inside it, the same for
+-- every place in the stretch. So the quests of one camp share one hint, and a hint tells the stretch and no more:
+-- a step off each giver's own spot kept the camp's shape, and one giver found gave the step away for the rest.
+local HINT_GRID = 10 -- the stretch of land whose places share a hint's spot, in the zone map's percent
+local HINT_SPREAD = 0.3 -- how far off its stretch's middle a hint may stand, as a share of the stretch
 local hintPlaces = setmetatable({}, { __mode = "k" }) -- [place] = its hint's place
+
+---@return number share Between -HINT_SPREAD and HINT_SPREAD, fixed by the seed
+local function getHintOffset(seed)
+    return (((math.sin(seed) * 43758.5453) % 1) - 0.5) * 2 * HINT_SPREAD
+end
 
 ---@param place table A quest place: zoneId, x, y (0-100)
 ---@return table hintPlace Where a hint for a quest starting there stands, as quest places are; the same table for
@@ -1201,15 +1207,16 @@ function MapMarks.getHintPlace(place)
     if hint then
         return hint
     end
-    local cellX, cellY = math.floor(place.x / HINT_GRID), math.floor(place.y / HINT_GRID)
+    local lastCell = 100 / HINT_GRID - 1 -- (a place on the map's far edge is of the last stretch)
+    local cellX = math.max(0, math.min(lastCell, math.floor(place.x / HINT_GRID)))
+    local cellY = math.max(0, math.min(lastCell, math.floor(place.y / HINT_GRID)))
     local seed = (place.zoneId or 0) * 12.9898 + cellX * 78.233 + cellY * 37.719
-    local angle = ((math.sin(seed) * 43758.5453) % 1) * 2 * math.pi
     hint = {
         zoneId = place.zoneId,
         groupZoneId = place.groupZoneId,
         mapZoneId = place.mapZoneId,
-        x = math.max(0, math.min(100, place.x + HINT_STEP * math.cos(angle))),
-        y = math.max(0, math.min(100, place.y - HINT_STEP * math.sin(angle))),
+        x = (cellX + 0.5 + getHintOffset(seed)) * HINT_GRID,
+        y = (cellY + 0.5 + getHintOffset(seed + 1.618)) * HINT_GRID,
     }
     hintPlaces[place] = hint
     return hint
