@@ -21,7 +21,7 @@ What changed in each version of OneMoreQuest. A release takes its notes from its
 
 **Fixed**
 
-- A creature's tooltip lists your party's counts again: under each objective it helps with, each member on the quest, in their class's colour, with their count ("?" when nobody told it). Where OneMoreQuest's lines stood in for the game's, the party's lines went with them. A quest only a party member has keeps the game's own lines.
+- A creature's tooltip lists your party's counts again: under each objective it helps with, each member on the quest, in their class's colour, with their count ("?" when nobody told it). Where OneMoreQuest's lines stood in for the game's, the party's lines went with them. A quest only a party member has keeps the game's own lines. Thanks to BonzTM.
 - A quest to pick up shows the experience the game pays for it. A quest below your level showed less than it gives (575 where the game pays 1,450).
 - The "!" of a quest giver near you on the minimap shows its quests at its edge too; there the tooltip said the name alone. Beside the "!", where the game shows no tooltip, neither do we.
 - With OpenMap, the map dragged by the quest window's title strip opens where you put it: the drag did not always reach OpenMap, which then put the map back where it had it.
