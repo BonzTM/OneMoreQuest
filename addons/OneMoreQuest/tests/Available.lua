@@ -336,7 +336,7 @@ test("a low quest whose chain climbs into the player's range is listed, saying w
 end)
 
 test(
-    "low-level lead-ins: by default only those leading to a dungeon's quest in range stay; the settings keep any or none",
+    "low-level lead-ins: none by default, as the game leaves them out; the settings keep a dungeon's or any",
     function()
         local ns, state = createAddon()
         addDungeon()
@@ -352,7 +352,11 @@ test(
         state.playerLevel = 25
         ns.Availability.prepare()
         local player = ns.Availability.getPlayer()
-        expectEqual(ns.Availability.getLeadInMode(), "dungeon", "the dungeon's lead-ins kept, as it comes")
+        expectEqual(ns.Availability.getLeadInMode(), "none", "as it comes: low-level is low-level, as in the game")
+        expectEqual(ns.Availability.isLowLevel(524, player), true, "a lead-in to a dungeon's quest too")
+        ns.settings.shouldShowDungeonLeadIns = true
+        ns.Availability.invalidate()
+        expectEqual(ns.Availability.getLeadInMode(), "dungeon", "switched on: the dungeon's lead-ins kept")
         local lead = ns.Availability.getChainLead(524, player)
         expectEqual(lead and lead.questId, 527, "the start leads to the dungeon's quest")
         expectEqual(ns.Availability.isLowLevel(524, player), false, "so it is not left out")
@@ -531,11 +535,9 @@ test("a quest the game offers that the lists missed is added, noted, and drawn",
     expectEqual(unknown.places[1].x, 50, "at the place of the game's mark")
     expectEqual(ns.settings.missedQuests[9999].reason, "not in the quest database", "and noted, with why")
     expectEqual(getQuest(quests, 504) ~= nil, true, "a quest the rules held back is added on the game's word")
-    expectEqual(
-        ns.settings.missedQuests[504].reason,
-        "the addon's rules said it was not available",
-        "noted as a rule's hole"
-    )
+    local reason = ns.settings.missedQuests[504].reason
+    expectEqual(reason:find("the addon's rules held it back: needs level", 1, true), 1, "noted as a rule's hole")
+    expectEqual(reason:find("(requiredLevel)", 1, true) ~= nil, true, "naming the field the rule read")
     expectEqual(getQuest(quests, 514), nil, "a repeatable quest stays out while the settings leave those out")
     expectEqual(ns.settings.missedQuests[503], nil, "a quest the lists already had is not noted")
     local count = 0
@@ -598,6 +600,46 @@ test(
     end
 )
 
+test("the missed-quests report drops what the addon lists since, and says where to send it", function()
+    local ns, state = createAddon()
+    state.playerLevel = 13
+    ns.Availability.prepare()
+    local player = ns.Availability.getPlayer()
+    expectEqual(ns.Availability.describeHoldBack(101, player), nil, "(101 can be picked up)")
+    expectEqual(ns.Availability.describeHoldBack(201, player), nil, "(and 201)")
+    expectEqual(
+        ns.Availability.describeHoldBack(102, player),
+        "waits for quest 101 to be done (preQuestSingle, preQuestGroup)",
+        "a rule's reason names the quest and the fields it read"
+    )
+    local rulesReason = "the addon's rules said it was not available"
+    -- Noted by an older version (no versions kept then): 101 the rules let through now, 102 still held back
+    ns.settings.missedQuests = {
+        [101] = { title = "Now Fixed", zoneId = TIRISFAL, reason = rulesReason },
+        [102] = { title = "Still Held", zoneId = TIRISFAL, reason = rulesReason },
+        [103] = { title = "Elsewhere", zoneId = TIRISFAL, reason = ns.GameOffers.ELSEWHERE_REASON },
+        [9999] = { title = "Unknown", zoneId = TIRISFAL, reason = "not in the quest database" },
+        [505] = "not a table", -- a saved file in another shape
+    }
+    -- Noted by this version: kept, whatever the rules say now (they may have missed it another way)
+    ns.GameOffers.noteMissed(201, "Noted Today", TIRISFAL, rulesReason)
+    local report, count = ns.GameOffers.composeReport()
+    expectEqual(ns.settings.missedQuests[101], nil, "a quest the rules let through since is dropped")
+    expectEqual(ns.settings.missedQuests[505], nil, "and an entry in another shape")
+    expectEqual(count, 4, "the rest stay: still held back, given elsewhere, unknown, noted today")
+    expectEqual(ns.GameOffers.getMissedCount(), 4, "the About page counts the same")
+    expectEqual(
+        report:find("Send it as a new issue to https://github.com/Vidlec/OneMoreQuest/issues", 1, true) ~= nil,
+        true,
+        "the report says where it goes"
+    )
+    expectEqual(
+        report:find("102 | Still Held | Tirisfal Glades | " .. rulesReason .. " | - | - | ? / ?", 1, true) ~= nil,
+        true,
+        "an old line says it was noted before versions were kept"
+    )
+end)
+
 test("a quest handed in counts as done at once, before the game marks it completed", function()
     local ns = createAddon()
     local player = ns.Availability.getPlayer()
@@ -614,16 +656,102 @@ test("a quest handed in counts as done at once, before the game marks it complet
     )
 end)
 
-test("a quest is low-level exactly when the game greys it", function()
+test("a quest is low-level exactly when the game's quest givers call it so", function()
     local ns = createAddon()
-    local savedRange = UnitQuestTrivialLevelRange
-    UnitQuestTrivialLevelRange = function()
-        return 6
+    local savedRange, savedUnitRange = C_QuestLog.GetTrivialRange, UnitQuestTrivialLevelRange
+    C_QuestLog.GetTrivialRange = function()
+        return 9
     end -- the game's range for the player
-    expectEqual(ns.Availability.getTrivialGap(33, "player"), 6, "the game's own range, not a rule of ours")
-    UnitQuestTrivialLevelRange = nil
+    UnitQuestTrivialLevelRange = function()
+        return 5
+    end -- (narrower on Forever: it greys a quest the game still offers in the open)
+    expectEqual(ns.Availability.getTrivialGap(47, "player"), 9, "the game's own range, not a rule of ours")
+    expectEqual(ns.Availability.getTrivialGap(33, "party1"), 8, "for a friend, the classic rule for their level")
+    C_QuestLog.GetTrivialRange = nil
     expectEqual(ns.Availability.getTrivialGap(33, "player"), 8, "without the game's answer, the classic rule")
-    UnitQuestTrivialLevelRange = savedRange
+    expectEqual(ns.Availability.getTrivialGap(47, "player"), 9, "from level 40, a fifth of the level")
+    expectEqual(ns.Availability.getTrivialGap(60, "player"), 12, "12 at level 60")
+    C_QuestLog.GetTrivialRange, UnitQuestTrivialLevelRange = savedRange, savedUnitRange
+end)
+
+test("low-level is the game's range and its givers' word, and the game's tracking of them is our switch", function()
+    local ns, state = createAddon()
+    state.playerLevel = 25
+    ns.Availability.prepare()
+    local player = ns.Availability.getPlayer()
+    local savedRange, savedTrivial = C_QuestLog.GetTrivialRange, C_QuestLog.IsQuestTrivial
+    local questLevel = ns.Database.getQuestField(501, "questLevel")
+    local range = 25 - questLevel
+    C_QuestLog.GetTrivialRange = function()
+        return range
+    end
+    C_QuestLog.IsQuestTrivial = function()
+        return true
+    end -- (the game's narrower word on the quest: not what its "!" goes by)
+    ns.Availability.invalidate()
+    expectEqual(ns.Availability.isTrivial(501, player), false, "as far below as the game's range: still offered")
+    expectEqual(ns.Availability.isLowLevel(501, player), false, "so it is listed as any quest")
+    range = range - 1
+    ns.Availability.invalidate()
+    expectEqual(ns.Availability.isTrivial(501, player), true, "one level further below: low-level")
+    ns.settings.lowLevelGap = 30
+    expectEqual(ns.Availability.isLowLevel(501, player), false, "the player's own gap, when set, decides instead")
+    ns.settings.lowLevelGap = 0
+    -- A giver's own list of quests calling it low-level is the game's word; one that does not says nothing
+    range = 25
+    ns.Availability.invalidate()
+    expectEqual(ns.Availability.isTrivial(501, player), false, "inside the game's range")
+    local savedGuid = UnitGUID
+    UnitGUID = function(unit)
+        return unit == "npc" and "Creature-0-1-2-3-1500-000000" or (savedGuid and savedGuid(unit))
+    end
+    ns.GameOffers.learnOffers({ { questId = 501, title = "Offered", isTrivial = true } }, false)
+    expectEqual(ns.Availability.isTrivial(501, player), true, "called low-level in its giver's list: it is")
+    expectEqual(ns.Availability.isTrivial(501, { level = 30, unit = "party1" }), true, "for a friend: by its level")
+    range = 1
+    ns.GameOffers.learnOffers({ { questId = 501, title = "Offered", isTrivial = false } }, false)
+    expectEqual(ns.Availability.isTrivial(501, player), true, "not called so then: its level decides now")
+    ns.GameOffers.learnOffers({ { questId = 501, title = "Offered" } }, false)
+    expectEqual(ns.Availability.isTrivial(501, player), true, "a giver who opens straight on the quest says nothing")
+    ns.GameOffers.forgetLearned(501)
+    UnitGUID = savedGuid
+    C_QuestLog.GetTrivialRange, C_QuestLog.IsQuestTrivial = savedRange, savedTrivial
+
+    local tracking =
+        { { name = "Find Minerals", active = true, filter = 1 }, { name = "x", active = true, filter = 7 } }
+    Enum = Enum or {}
+    local savedFilters = Enum.MinimapTrackingFilter
+    Enum.MinimapTrackingFilter = { TrivialQuests = 7 }
+    C_Minimap = {
+        GetNumTrackingTypes = function()
+            return #tracking
+        end,
+        GetTrackingInfo = function(index)
+            return { name = tracking[index].name, active = tracking[index].active }
+        end,
+        GetTrackingFilter = function(index)
+            return { filterID = tracking[index].filter }
+        end,
+        SetTracking = function(index, isOn)
+            tracking[index].active = isOn
+        end,
+    }
+    ns.settings.shouldShowLowLevel = false
+    expectEqual(ns.Availability.followGameLowLevelTracking(), true, "the game tracks them: so do we")
+    expectEqual(ns.settings.shouldShowLowLevel, true, "our switch is on")
+    expectEqual(ns.Availability.followGameLowLevelTracking(), false, "nothing changed: nothing drawn again")
+    tracking[2].active = false -- (switched off in the game's tracking menu)
+    ns.Availability.followGameLowLevelTracking()
+    expectEqual(ns.settings.shouldShowLowLevel, false, "switched off in the game's menu: off here")
+    ns.Log.create()
+    ns.MapDock.create()
+    ns.MapDock.apply()
+    ns.Log.toggle()
+    ns.Log.showAvailable()
+    ns.LogState.lowLevelCheck:GetScript("OnClick")(ns.LogState.lowLevelCheck)
+    expectEqual(tracking[2].active, true, "ticked under the Available list: the game's tracking follows")
+    ns.settings.shouldShowLowLevel = false
+    C_Minimap, Enum.MinimapTrackingFilter = nil, savedFilters
 end)
 
 test("a profession is read from the character's skill lines", function()
@@ -1285,4 +1413,200 @@ test("the Available list groups a quest not yet to be had under what opens it", 
     expectEqual(texts["OPENS FROM YOUR LOG"], nil, "filtered away")
     ns.LogState.availableFilter = nil
     Canvas.addText = savedAddText
+end)
+
+test("a creature's tooltip names the quests its drops start, and the item's names the quest it starts", function()
+    local ns, state = createAddon()
+    ns.Spoilers.create()
+    ns.Availability.prepare()
+    local lines = {}
+    local tooltip = {
+        AddLine = function(_, text)
+            lines[#lines + 1] = text
+        end,
+        AddDoubleLine = function(_, text)
+            lines[#lines + 1] = text
+        end,
+        Show = function() end,
+    }
+    expectEqual(ns.StarterTooltip.composeCreature(5003)[1], 506, "the archivist drops the letter its quest starts from")
+    local banditQuestIds = ns.StarterTooltip.composeCreature(5001)
+    expectEqual(#banditQuestIds, 1, "the bandit: its own orders only")
+    expectEqual(banditQuestIds[1], 519, "not the pendant that drops all over the world")
+    expectEqual(ns.StarterTooltip.addCreatureLines(tooltip, 5003), true, "a line for it")
+    expectEqual(ns.StarterTooltip.addCreatureLines(tooltip, 5002), false, "none for a wolf no quest names")
+    expectEqual(#lines, 2, "its tooltip is left as it was")
+    expectEqual(lines[#lines]:find("[11] The Dropped Letter", 1, true) ~= nil, true, "its level and title")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "the letter names its quest")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7001), nil, "an item that starts nothing names none")
+    ns.Spoilers.setPreset("purist")
+    expectEqual(#ns.StarterTooltip.composeCreature(5003), 0, "held back when where quests start is not to be told")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "on the item too")
+    ns.Spoilers.setPreset("guide")
+    state.turnedInQuestIds[506] = true
+    expectEqual(#ns.StarterTooltip.composeCreature(5003), 0, "a quest handed in is not offered again")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "nor named on its item")
+end)
+
+test("the quests a drop starts are told only as far as the spoiler choices let", function()
+    local ns = createAddon()
+    ns.Spoilers.create()
+    ns.Availability.prepare()
+    ns.Spoilers.setPreset("hints")
+    expectEqual(ns.StarterTooltip.composeCreature(5003)[1], 506, "Hints names who drops what: the quest is told")
+    ns.Spoilers.setPreset("explorer")
+    expectEqual(#ns.StarterTooltip.composeCreature(5003), 0, "Explorer: not before the item dropped")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "nor on the item linked in chat, never had")
+    ns.Spoilers.noteKill(5003)
+    expectEqual(#ns.StarterTooltip.composeCreature(5003), 0, "a kill alone does not say what it drops")
+    local savedCount = GetItemCount
+    GetItemCount = function(itemId)
+        return itemId == 7002 and 1 or 0
+    end
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "the item in the bags names its quest")
+    GetItemCount = savedCount
+    ns.getCharacterRecords("discoveries").drops[7002] = { [5003] = true }
+    expectEqual(ns.StarterTooltip.composeCreature(5003)[1], 506, "once it dropped from the archivist, it is told there")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "and on the item")
+end)
+
+test(
+    "a giver's tooltip names the quests it gives that can be picked up now, and those ready to hand in to it",
+    function()
+        local ns, state = createAddon()
+        ns.Spoilers.create()
+        ns.Availability.prepare()
+        local function has(questIds, wanted)
+            for _, questId in ipairs(questIds) do
+                if questId == wanted then
+                    return true
+                end
+            end
+            return false
+        end
+        local given = ns.GiverTooltip.composeGiven(9003)
+        expectEqual(has(given, 501), true, "Deathguard Morris gives Fresh Start")
+        expectEqual(has(given, 502), false, "not the follow-up before Fresh Start is done")
+        expectEqual(has(given, 503), false, "not a quest two levels away")
+        expectEqual(has(given, 505), false, "not one for another race")
+        expectEqual(#ns.GiverTooltip.composeTurnIns(9003), 0, "nothing to hand in yet")
+        setQuest(state, 501, false)
+        ns.Availability.invalidateForRedraw() -- (as the next redraw notices the log's change)
+        expectEqual(#ns.GiverTooltip.composeTurnIns(9003), 0, "a quest not done yet is not handed in")
+        expectEqual(has(ns.GiverTooltip.composeGiven(9003), 501), false, "and is not offered while in the log")
+        setQuest(state, 501, true)
+        local lines = ns.StarterTooltip.composeCreatureLines(9003)
+        expectEqual(lines[1].questId, 501, "ready: the hand-in comes first")
+        expectEqual(lines[1].kind, "turnIn", "with a ?")
+        expectEqual(lines[2] and lines[2].kind, "offer", "then what it gives, with a !")
+        ns.Spoilers.setPreset("explorer")
+        expectEqual(#ns.GiverTooltip.composeGiven(9003), 0, "Explorer: a giver not met yet tells nothing")
+        expectEqual(#ns.GiverTooltip.composeTurnIns(9003), 0, "nor whom to hand in to")
+        ns.getCharacterRecords("discoveries").met[9003] = true
+        ns.Spoilers.setPreset("explorer") -- (the record read again, as at the next login: what is told is worked out anew)
+        expectEqual(#ns.GiverTooltip.composeGiven(9003) > 0, true, "once met, its quests are told")
+        expectEqual(ns.GiverTooltip.composeTurnIns(9003)[1], 501, "and the hand-in")
+        ns.Spoilers.setPreset("purist")
+        expectEqual(#ns.StarterTooltip.composeCreatureLines(9003), 0, "Purist: nothing")
+    end
+)
+
+---Changes some rows' fields in the quest database for the rest of a test (each test installs a fresh one).
+local function overrideFields(entity, rows)
+    local original = LibQuestieDB[entity].Get
+    LibQuestieDB[entity].Get = function(id, field)
+        local row = rows[id]
+        if row and row[field] ~= nil then
+            return row[field]
+        end
+        return original(id, field)
+    end
+end
+
+test("a giver or taker of the other faction says nothing of a quest both factions have", function()
+    local ns, state = createAddon()
+    ns.Spoilers.create()
+    -- Fresh Start, given and taken back by Deathguard Morris (Horde) and by Captain Vance (Alliance)
+    overrideFields("Quest", { [501] = { startedBy = { { 9003, 9005 } }, finishedBy = { { 9003, 9005 } } } })
+    ns.Availability.prepare()
+    local isOffered = false
+    for _, questId in ipairs(ns.GiverTooltip.composeGiven(9003)) do
+        isOffered = isOffered or questId == 501
+    end
+    expectEqual(isOffered, true, "the Horde's giver offers it")
+    expectEqual(#ns.GiverTooltip.composeGiven(9005), 0, "the Alliance's will not talk to an undead: no line")
+    setQuest(state, 501, true)
+    expectEqual(ns.GiverTooltip.composeTurnIns(9003)[1], 501, "handed in to the Horde's")
+    expectEqual(#ns.GiverTooltip.composeTurnIns(9005), 0, "not to the Alliance's")
+    expectEqual(#ns.StarterTooltip.composeCreatureLines(9005), 0, "so his tooltip has no quest line")
+end)
+
+test("a quest with several starting items is named by the creatures that drop any of them", function()
+    local ns = createAddon()
+    ns.Spoilers.create()
+    -- Orders from the Road starts from the bandits' orders, and from a fang the wolves and the bandits drop
+    overrideFields("Quest", { [519] = { startedBy = { nil, nil, { 7004, 7001 } } } })
+    overrideFields("Item", { [7001] = { npcDrops = { 5002, 5001 } } })
+    ns.Availability.prepare()
+    expectEqual(ns.StarterTooltip.composeCreature(5002)[1], 519, "the wolf drops the second item: it names the quest")
+    local banditQuestIds = ns.StarterTooltip.composeCreature(5001)
+    expectEqual(#banditQuestIds, 1, "the bandit drops both: the quest is named once")
+    expectEqual(banditQuestIds[1], 519, "and it is that quest")
+    ns.Spoilers.setPreset("explorer")
+    ns.getCharacterRecords("discoveries").drops[7001] = { [5002] = true }
+    expectEqual(ns.StarterTooltip.composeCreature(5002)[1], 519, "Explorer: told once the second item dropped from it")
+end)
+
+test("an item names the quest it starts only when the quest is the character's to take one day", function()
+    local ns, state = createAddon()
+    ns.Spoilers.create()
+    ns.Availability.prepare()
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "the letter names its quest")
+    overrideFields("Quest", { [506] = { requiredLevel = 30, preQuestSingle = { 501 } } })
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "also before its level and the quest asked for first")
+    ns.HiddenQuests[506] = true
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "not a quest that is not in the game")
+    ns.HiddenQuests[506] = nil
+    overrideFields("Quest", { [506] = { requiredClasses = 128 } })
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "nor a mage's quest, to a warrior")
+    overrideFields("Quest", { [506] = { requiredClasses = 0, requiredRaces = 1 } })
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "nor a human's, to an undead")
+    overrideFields("Quest", { [506] = { requiredRaces = 0 } })
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "its own again")
+    setQuest(state, 506, false)
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "a quest in the log is not one to pick up")
+end)
+
+test("a creature's drops name a low-level quest only when low-level quests are shown", function()
+    local ns, state = createAddon()
+    ns.Spoilers.create()
+    ns.Availability.prepare()
+    expectEqual(ns.StarterTooltip.composeCreature(5001)[1], 519, "the bandit's orders, at the quest's level")
+    state.playerLevel = 30
+    expectEqual(#ns.StarterTooltip.composeCreature(5001), 0, "twenty levels on, the quest is left out")
+    ns.settings.shouldShowLowLevel = true
+    expectEqual(ns.StarterTooltip.composeCreature(5001)[1], 519, "unless low-level quests are shown")
+end)
+
+test("an item's tooltip asking for its count in the bags does not make later loot redraw", function()
+    local ns = createAddon()
+    ns.Spoilers.create()
+    -- (No list of quests to pick up is made here: one made watches the letter for its own sake)
+    ns.Spoilers.setPreset("explorer")
+    local hasBagsChanged
+    for _, module in ipairs(ns.getModules()) do
+        if module.name == "QuestState" then
+            hasBagsChanged = module.changes.BAG_UPDATE_DELAYED
+        end
+    end
+    local count = 0
+    local savedCount = GetItemCount
+    GetItemCount = function(itemId)
+        return itemId == 7002 and count or 0
+    end
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "Explorer: the letter, never had, names nothing")
+    count = 1
+    expectEqual(hasBagsChanged(), false, "looting it later changes nothing drawn: the hover left no watch on it")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "and in the bags, it names its quest")
+    GetItemCount = savedCount
 end)

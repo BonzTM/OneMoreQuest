@@ -47,14 +47,7 @@ function QuestState.linkInChat(questId)
     if not link then
         return false
     end
-    if ChatEdit_InsertLink and ChatEdit_InsertLink(link) then
-        return true
-    end
-    if ChatFrame_OpenChat then
-        ChatFrame_OpenChat(link)
-        return true
-    end
-    return false
+    return ns.insertChatLink(link)
 end
 
 ---@return string[] words The words the game puts on kill objectives in the client's language, from its own
@@ -934,6 +927,12 @@ function QuestState.getItemCount(itemId)
     local count = readItemCount(itemId)
     countedItems[itemId] = count
     return count
+end
+
+---@return number count How many of an item the player carries, not remembered: for a question asked in passing (a
+---tooltip's), which nothing drawn depends on, so a change of it must not redraw
+function QuestState.peekItemCount(itemId)
+    return readItemCount(itemId)
 end
 
 local lastLogSignature

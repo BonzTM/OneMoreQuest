@@ -545,6 +545,29 @@ errors five times is no longer called. `On` with an event OneMoreQuest does not 
 error at your line. `QUESTS_CHANGED` and `TRACKED_CHANGED` are told against the log as it was when your first
 listener was added.
 
+## Quest menus
+
+A right click on a quest in OneMoreQuest's quest window or tracker opens the game's menu, tagged
+`"MENU_ONEMOREQUEST_QUEST"`. Add your entries to it as you would to the game's own quest menus, with the game's
+`Menu.ModifyMenu`; no interface is needed:
+
+```lua
+Menu.ModifyMenu("MENU_ONEMOREQUEST_QUEST", function(owner, root, contextData)
+    local questId = contextData and contextData.questID -- the quest the menu is for
+    if not questId then
+        return
+    end
+    root:CreateDivider()
+    root:CreateButton("My addon: show its guide", function()
+        MyAddon.ShowGuide(questId)
+    end)
+end)
+```
+
+Read the quest from `contextData.questID`, never from `owner`: the owner is a row OneMoreQuest reuses for other
+quests. Your entries come after OneMoreQuest's. With the game's gamepad interface on, OneMoreQuest draws its menus
+itself and they carry no other addon's entries.
+
 ## Testing it
 
 What each state of yours means, and what to do about it (`OMQ.GetIntegrationState(id).state`, also shown in its row

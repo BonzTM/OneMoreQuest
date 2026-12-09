@@ -604,11 +604,22 @@ end
 -- The game's own "!" and "?" on the minimap name only the person. Its tooltip's words are kept from addons (secret),
 -- so the person is found by place instead: the givers and turn-ins whose "!" or "?" the minimap hands to the game near
 -- the player (MinimapPins), within reach of the cursor.
-local GAME_MARK_PIXELS = 7 -- how near the cursor a "!" or "?" of the game's stands to be the one hovered
-local OFFER_ICON = "|TInterface\\GossipFrame\\AvailableQuestIcon:0|t "
-local HAND_IN_ICON = "|TInterface\\GossipFrame\\ActiveQuestIcon:0|t "
-local OFFER_COLOR = { 1, 0.82, 0 }
-local LOW_LEVEL_COLOR = { 0.6, 0.6, 0.6 }
+-- How near the cursor a "!" or "?" of the game's stands to be the one hovered: looked for close first, then wider.
+-- The game's mark is drawn larger than its person's spot and answers the mouse at its edge too, where only the name
+-- showed; the wider reaches are tried only while nothing stands nearer, so a neighbour is not named with it. Looked
+-- for only while the game's own tooltip names someone: beside the mark, where the game says nothing, neither do we.
+local GAME_MARK_REACHES = { 7, 11, 15 }
+
+---@return table[] marks The givers and turn-ins handed to the game's marks that the cursor is on
+local function findGameMarksUnderCursor(x, y)
+    for _, reach in ipairs(GAME_MARK_REACHES) do
+        local marks = ns.MinimapPins.findGameMarksAt(x, y, reach)
+        if #marks > 0 then
+            return marks
+        end
+    end
+    return {}
+end
 
 ---@return number? x, number? y The cursor in pixels from the minimap's middle, up positive; nil off the minimap
 local function getMinimapCursor()
@@ -621,55 +632,46 @@ local function getMinimapCursor()
     return cursorX / scale - centerX, cursorY / scale - centerY
 end
 
----@return string[] lines What the people under the cursor offer and take, a quest a line, icon first (the game's
----own tooltip names the person, so their name is not said again)
----@return table[] colors Each line's colour
+---@return string[] lines What the people under the cursor offer and take, a quest a line (the game's own tooltip
+---names the person, so their name is not said again)
+---@return string[] kinds Each line's kind: "offer" or "turnIn", for its sign
 ---@return number[] questIds Each line's quest
 function MapHover.composeGameMarkLines(marks)
-    local lines, colors, questIds = {}, {}, {}
-    local function add(icon, line, color, questId)
-        lines[#lines + 1] = icon .. line:gsub(" %- .*$", "")
-        colors[#colors + 1] = color
+    local lines, kinds, questIds = {}, {}, {}
+    local function add(kind, line, questId)
+        lines[#lines + 1] = line:gsub(" %- .*$", "")
+        kinds[#kinds + 1] = kind
         questIds[#questIds + 1] = questId or false
     end
     for _, mark in ipairs(marks) do
-        local isOffer, isHandIn = mark.kind == "giver", mark.kind == "turnIn"
-        if isOffer or isHandIn then
-            local icon = isOffer and OFFER_ICON or HAND_IN_ICON
-            local color = isOffer and mark.isLowLevel and LOW_LEVEL_COLOR or OFFER_COLOR
-            if mark.questIds and #mark.questIds > 0 then
-                -- A line for each quest (a shared mark of the world map names the person first: left out)
-                local offset = ns.MapMarks.getQuestLineOffset(mark)
-                for index, questId in ipairs(mark.questIds) do
-                    if mark.lines[index + offset] then
-                        add(icon, mark.lines[index + offset], color, questId)
-                    end
+        local kind = mark.kind == "giver" and "offer" or mark.kind == "turnIn" and "turnIn" or nil
+        if kind and mark.questIds and #mark.questIds > 0 then
+            -- A line for each quest (a shared mark of the world map names the person first: left out)
+            local offset = ns.MapMarks.getQuestLineOffset(mark)
+            for index, questId in ipairs(mark.questIds) do
+                if mark.lines[index + offset] then
+                    add(kind, mark.lines[index + offset], questId)
                 end
-            elseif mark.lines and mark.lines[1] then
-                add(icon, mark.lines[1], color, mark.questId)
             end
+        elseif kind and mark.lines and mark.lines[1] then
+            add(kind, mark.lines[1], mark.questId)
         end
     end
-    return lines, colors, questIds
+    return lines, kinds, questIds
 end
 
 ---The minimap: added under whatever the game's own minimap tooltip lists, as it lists what is under the cursor.
 function MapHover.addMinimapLines(tooltip)
     lastGameMinimapTooltip = GetTime and GetTime() or 0
     -- The people whose "!" or "?" of the game's is under the cursor: what they offer, and what is handed in to them
+    -- (with nothing of its own under the cursor the game has hidden its tooltip by now)
+    local isGameNaming = tooltip:IsShown() == true and (tooltip:NumLines() or 0) > 0
     local x, y = getMinimapCursor()
-    local marks = x and ns.MinimapPins.findGameMarksAt and ns.MinimapPins.findGameMarksAt(x, y, GAME_MARK_PIXELS) or {}
-    local lines, colors, questIds = MapHover.composeGameMarkLines(marks)
-    if #lines > 0 then
-        if not tooltip:IsShown() or not tooltip:GetOwner() then
-            tooltip:SetOwner(UIParent, "ANCHOR_CURSOR")
-        end
-        -- Each quest with its level, group mark and experience; what it asks while Shift is held
-        for index, line in ipairs(lines) do
-            local questId = questIds[index] or nil
-            ns.QuestTooltip.addTitle(tooltip, line, questId, colors[index], true)
-            ns.QuestTooltip.addDetails(tooltip, questId, { isBrief = true })
-        end
+    local marks = isGameNaming and x and ns.MinimapPins.findGameMarksAt and findGameMarksUnderCursor(x, y) or {}
+    local lines, kinds, questIds = MapHover.composeGameMarkLines(marks)
+    -- Each quest as every listed quest: its sign, level, group mark and what it pays; its details while Shift is held
+    for index, line in ipairs(lines) do
+        ns.QuestTooltip.addListed(tooltip, line, questIds[index] or nil, kinds[index])
     end
     local quests = findMinimapQuests()
     if #quests == 0 then

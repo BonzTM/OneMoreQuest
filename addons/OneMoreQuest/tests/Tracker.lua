@@ -140,7 +140,9 @@ end)
 
 test("without QuestieDB quests still list, under an unknown location", function()
     local ns, state = createAddon()
-    LibQuestieDB = nil
+    for key in pairs(LibQuestieDB) do -- (emptied: the addon keeps the library it was given as it loaded)
+        LibQuestieDB[key] = nil
+    end
     setQuest(state, 201, false, { killObjective(5, 12) })
     local model = ns.Model.compose()
     expectEqual(model.groups[1].zoneId, 0, "zone")
@@ -1093,8 +1095,38 @@ test("a quest shown straight away in its dialog is accepted, unless it is grey",
     shownQuestId = 9002
     ns.AutoQuest.handleDetail()
     expectEqual(accepted, 1, "a level 58 quest is accepted")
+    local savedFlags = QuestFlagsPVP
+    QuestFlagsPVP = function()
+        return true
+    end
+    ns.AutoQuest.handleDetail()
+    expectEqual(accepted, 1, "a quest that flags the player for PvP is left to them, as the game asks first")
+    QuestFlagsPVP = savedFlags
     state.playerLevel = 1
     AcceptQuest, GetQuestID, ns.Database.getQuestField = savedAccept, savedGetQuestId, savedGet
+end)
+
+test("a quest's level is coloured as the game's quest log colours it", function()
+    local ns, state = createAddon()
+    local savedColors, savedRange, savedOld = QuestDifficultyColors, C_QuestLog.GetTrivialRange, GetQuestDifficultyColor
+    QuestDifficultyColors = {}
+    for index, kind in ipairs({ "impossible", "verydifficult", "difficult", "standard", "trivial" }) do
+        QuestDifficultyColors[kind] = { r = index, g = 0, b = 0 }
+    end
+    C_QuestLog.GetTrivialRange = function()
+        return 9
+    end
+    GetQuestDifficultyColor = function()
+        return { r = 9, g = 9, b = 9 } -- (the game's older rule, with its narrower range: not asked)
+    end
+    state.playerLevel = 47
+    -- What the game's quest log showed at level 47, level by level
+    local seen = { [52] = 1, [50] = 2, [49] = 3, [45] = 3, [44] = 4, [41] = 4, [38] = 4, [37] = 5, [36] = 5 }
+    for level, kind in pairs(seen) do
+        expectEqual(ns.Widgets.getDifficultyColor(level)[1], kind, "level " .. level .. " at 47")
+    end
+    state.playerLevel = 1
+    QuestDifficultyColors, C_QuestLog.GetTrivialRange, GetQuestDifficultyColor = savedColors, savedRange, savedOld
 end)
 
 test("the tracker stays where it was put across logins at any size", function()

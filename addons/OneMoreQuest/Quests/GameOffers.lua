@@ -11,6 +11,9 @@ ns.GameOffers = GameOffers
 local offersByMapId = {} -- [uiMapId] = the game's offers, read since it last said they changed
 local signatureByMapId = {} -- [uiMapId] = which quests the game itself offered there when last read
 local requestedMapIds = {} -- maps the game was asked about; it answers with QUESTLINE_UPDATE
+-- [questId] = true for the quests a giver's own list of quests called low-level when talked to. Worked out from the
+-- learned offers at the first asking after they change.
+local calledLowLevel
 local eventFrame
 
 ---@return boolean isOnMap A quest offered from a map shows on it, and on the map of the zone around it
@@ -48,6 +51,22 @@ end
 ---where they stand and the quest's title.
 local function getLearnedOffers()
     return ns.getCharacterRecords("learnedOffers")
+end
+
+---@return boolean isCalledLowLevel A quest giver's own list of quests called the quest low-level when the player
+---talked to them: the game's word, and it holds from then on (a character only gains levels). A list that did not
+---call it so says nothing: the player may have gained levels since, and a giver who opens straight on the quest
+---gives no such word at all.
+function GameOffers.isCalledLowLevel(questId)
+    if not calledLowLevel then
+        calledLowLevel = {}
+        for learnedQuestId, learned in pairs(getLearnedOffers()) do
+            if learned.isTrivial == true then
+                calledLowLevel[learnedQuestId] = true
+            end
+        end
+    end
+    return calledLowLevel[questId] == true
 end
 
 ---@return { questId: number, title: string?, x: number, y: number, isTrivial: boolean, npcId: number?, npcName: string?, isLearned: boolean?, wasClosed: boolean? }[] offers
@@ -218,7 +237,7 @@ function GameOffers.learnOffers(quests, isComplete)
         end
         noteRefusals(refusals, giver, offered, changedQuestIds)
     end
-    offersByMapId = {}
+    offersByMapId, calledLowLevel = {}, nil
     ns.Availability.forgetOffers(changedQuestIds)
     ns.queueRefresh()
 end
@@ -229,7 +248,7 @@ function GameOffers.forgetLearned(questId)
     local learned = getLearnedOffers()
     if learned[questId] then
         learned[questId] = nil
-        offersByMapId = {}
+        offersByMapId, calledLowLevel = {}, nil
     end
 end
 
@@ -270,25 +289,82 @@ end
 
 GameOffers.readDialogOffers = readDialogOffers -- for tests
 
----Notes a quest the game offered that this addon had missed, once, with why and where.
+local getAddOnVersion = ns.getAddOnVersion
+GameOffers.ISSUES_URL = "https://github.com/Vidlec/OneMoreQuest/issues" -- where the report goes (MissedReport too)
+
+-- The one reason a missed quest is kept without asking the rules again: the database has it, and the character may
+-- pick it up, but from another giver or place (Availability.composeGameOffer gives it)
+GameOffers.ELSEWHERE_REASON = "the quest database starts it in another place"
+
+---@return string addonVersion, string databaseVersion The versions a missed quest is noted with now
+local function getVersions()
+    return getAddOnVersion(ns.ADDON_FOLDER or "OneMoreQuest"), getAddOnVersion("QuestieDB")
+end
+
+---Notes a quest the game offered that this addon had missed, with why and where: once per version of the addon
+---and of QuestieDB (missed again after an update, it is noted afresh, with today's reason).
 ---@param reason string What made this addon miss it
 ---@param offer table? The game's offer: its place on the map, and the giver when one was talked to
 function GameOffers.noteMissed(questId, title, zoneId, reason, offer)
     local missed = ns.settings.missedQuests
-    if not missed[questId] then
-        missed[questId] = {
-            title = title,
-            zoneId = zoneId,
-            reason = reason,
-            npcId = offer and offer.npcId,
-            npcName = offer and offer.npcName,
-            x = offer and offer.x,
-            y = offer and offer.y,
-        }
+    local addonVersion, databaseVersion = getVersions()
+    local known = missed[questId]
+    if known and known.addonVersion == addonVersion and known.databaseVersion == databaseVersion then
+        return
+    end
+    missed[questId] = {
+        title = title,
+        zoneId = zoneId,
+        reason = reason,
+        npcId = offer and offer.npcId,
+        npcName = offer and offer.npcName,
+        x = offer and offer.x,
+        y = offer and offer.y,
+        addonVersion = addonVersion,
+        databaseVersion = databaseVersion,
+    }
+end
+
+---@return boolean isFixed The addon lists a missed quest now: it waits for its giver's word by design
+---(UnlistedQuests), or, noted with an older version of the addon or QuestieDB, the database has it and the rules let
+---the character pick it up. (With the versions it was noted with, it stays: the rules may have missed it another way.)
+local function isFixedSince(questId, entry)
+    if ns.UnlistedQuests[questId] then
+        return true
+    end
+    local addonVersion, databaseVersion = getVersions()
+    if entry.addonVersion == addonVersion and entry.databaseVersion == databaseVersion then
+        return false
+    end
+    if entry.reason == GameOffers.ELSEWHERE_REASON or not ns.Database.getQuestField(questId, "name") then
+        return false
+    end
+    return ns.Availability.describeHoldBack(questId, ns.Availability.getPlayer()) == nil
+end
+
+---Drops the missed quests the addon no longer misses, and any entry a saved file holds in another shape. Only once
+---the quest index is ready: before it, the rules are not all known.
+local function pruneMissed()
+    if not ns.Availability.isReady() then
+        return
+    end
+    local missed = ns.settings.missedQuests
+    for questId, entry in pairs(missed) do -- (clearing a field while going through the table is allowed)
+        if type(questId) ~= "number" or type(entry) ~= "table" or isFixedSince(questId, entry) then
+            missed[questId] = nil
+        end
     end
 end
 
-local getAddOnVersion = ns.getAddOnVersion
+---@return number count The quests noted as missed that the addon still misses
+function GameOffers.getMissedCount()
+    pruneMissed()
+    local count = 0
+    for _ in pairs(ns.settings.missedQuests) do
+        count = count + 1
+    end
+    return count
+end
 
 ---@return string[] lines The report's opening: the client and the character
 local function composeReportHeader()
@@ -297,12 +373,14 @@ local function composeReportHeader()
         version, build = GetBuildInfo() -- both values: "GetBuildInfo and GetBuildInfo()" would keep only the first
     end
     local race, class = UnitRace and UnitRace("player"), UnitClass and UnitClass("player")
+    local addonVersion, databaseVersion = getVersions()
     return {
         "OneMoreQuest: quests the game offered that the addon missed",
+        "Send it as a new issue to " .. GameOffers.ISSUES_URL .. " (quest data goes on to QuestieDB from there).",
         string.format(
             "OneMoreQuest %s, QuestieDB %s, client %s (%s), %s",
-            getAddOnVersion(ns.ADDON_FOLDER or "OneMoreQuest"),
-            getAddOnVersion("QuestieDB"),
+            addonVersion,
+            databaseVersion,
             tostring(version or "?"),
             tostring(build or "?"),
             GetLocale and GetLocale() or "?"
@@ -315,22 +393,29 @@ local function composeReportHeader()
             tostring(class or "?")
         ),
         "",
-        "quest | title | zone | why it was missed | giver | place",
+        "quest | title | zone | why it was missed | giver | place | noted with",
     }
 end
 
 ---@return string line One missed quest: its zone, the giver and their place, and why the addon missed it
 local function composeMissedLine(questId, missed)
     local giver = missed.npcId and string.format("%s (%d)", missed.npcName or "?", missed.npcId) or "-"
-    local place = missed.x and string.format("%.1f, %.1f", missed.x * 100, missed.y * 100) or "-"
+    local place = type(missed.x) == "number"
+            and type(missed.y) == "number"
+            and string.format("%.1f, %.1f", missed.x * 100, missed.y * 100)
+        or "-"
+    -- The versions it was noted with: an old line under today's versions is told apart (entries from before versions were kept: "?")
+    local notedWith =
+        string.format("%s / %s", tostring(missed.addonVersion or "?"), tostring(missed.databaseVersion or "?"))
     return string.format(
-        "%d | %s | %s | %s | %s | %s",
+        "%d | %s | %s | %s | %s | %s | %s",
         questId,
-        missed.title or "?",
+        tostring(missed.title or "?"),
         missed.zoneId and ns.Database.getZoneName(missed.zoneId) or "?",
-        missed.reason or "?",
+        tostring(missed.reason or "?"),
         giver,
-        place
+        place,
+        notedWith
     )
 end
 
@@ -352,6 +437,7 @@ end
 ---quest its zone, the giver and their place, and why the addon missed it
 ---@return number count
 function GameOffers.composeReport()
+    pruneMissed()
     local questIds = {}
     for questId in pairs(ns.settings.missedQuests) do
         questIds[#questIds + 1] = questId
@@ -505,7 +591,7 @@ function GameOffers.printComparison()
 end
 
 function GameOffers.reset()
-    offersByMapId, requestedMapIds = {}, {}
+    offersByMapId, requestedMapIds, calledLowLevel = {}, {}, nil
 end
 
 ns.registerModule({

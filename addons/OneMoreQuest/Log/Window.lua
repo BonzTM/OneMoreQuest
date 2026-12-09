@@ -634,6 +634,12 @@ function Log.abandonQuest(questId)
         end)
         return
     end
+    -- The game's own asking (its quest log's Abandon): it names the items lost with the quest, and leaves the
+    -- game's selected quest as it was
+    if QuestMapQuestOptions_AbandonQuest then
+        QuestMapQuestOptions_AbandonQuest(questId)
+        return
+    end
     C_QuestLog.SetSelectedQuest(questId)
     C_QuestLog.SetAbandonQuest()
     StaticPopup_Show("ABANDON_QUEST", title)

@@ -128,6 +128,7 @@ ns.Locale.add("ko", {
     ["A bar under each drop objective: your kills against the kills an average player needs for the same drops."] = "드랍 목표마다 아래에 막대를 그려, 내 처치 수를 같은 드랍에 평균 플레이어가 필요한 처치 수와 비교합니다.",
     ["Quest drops on creatures' tooltips"] = "몬스터 툴팁에 퀘스트 드랍 표시",
     ["Hovering a creature, or your target's portrait, shows the quest items it drops with their chances, and the kills it counts for."] = "몬스터나 대상 초상화에 마우스를 올리면 드랍하는 퀘스트 아이템과 확률, 처치가 집계되는 목표를 보여 줍니다.",
+    ["Hovering a creature names the quests it gives and those an item it drops would start, those you can take now, and the quests ready to hand in to it. Hovering an item that starts a quest names it."] = "NPC에 마우스를 올리면 그가 주는 퀘스트와 드랍하는 아이템으로 시작되는 퀘스트 중 지금 받을 수 있는 것, 그리고 그에게 완료할 수 있는 퀘스트를 알려 줍니다. 퀘스트를 시작하는 아이템에 마우스를 올리면 그 퀘스트를 알려 줍니다.",
     ["Show what a quest is worth"] = "퀘스트 가치 표시",
     ["An estimate (~): its money, best reward item, and loot from the kills left."] = "추정치(~): 보상 골드, 최고 보상 아이템, 남은 처치로 얻을 전리품입니다.",
     ["Use auction prices"] = "경매장 가격 사용",
@@ -197,7 +198,7 @@ ns.Locale.add("ko", {
 
     -- /omq missing: the window and the messages (the report itself stays English, for the developers)
     ["%s: missed quests"] = "%s: 누락된 퀘스트",
-    ["Press Ctrl+C to copy, then paste it into a bug report for OneMoreQuest."] = "Ctrl+C로 복사해 OneMoreQuest 버그 제보에 붙여 넣으세요.",
+    ["Press Ctrl+C to copy, then paste it into a new issue at %s."] = "Ctrl+C로 복사해 %s에 새 이슈로 붙여 넣으세요.",
     ["Clear the list"] = "목록 비우기",
     ["follow a quest first: its nearest place is measured."] = "먼저 퀘스트를 추적하세요. 그 퀘스트의 가장 가까운 장소를 측정합니다.",
     ["%d place where the game's quests differ from the quest database; the report to copy is open."] = "게임과 퀘스트 데이터베이스가 다른 곳 %d개를 찾았습니다. 복사할 보고서를 열었습니다.",
@@ -262,6 +263,8 @@ ns.Locale.add("ko", {
     ["Size on the map"] = "지도 표시 크기",
     ["Quest marks and quest givers on the world map."] = "세계 지도의 퀘스트 표시와 퀘스트 NPC.",
     ["No marks on continent and world maps"] = "대륙·세계 지도에는 표시 안 함",
+    ["Quests to pick up on continent maps"] = "대륙 지도에 받을 수 있는 퀘스트",
+    ['One "!" for each zone, with how many quests you can pick up there. Click it for the zone.'] = '지역마다 "!" 하나와 그곳에서 받을 수 있는 퀘스트 수를 표시합니다. 클릭하면 그 지역을 봅니다.',
     ["Those maps stay clean; a zone's map shows everything."] = "이 지도들은 깔끔하게 두고, 지역 지도에서 모두 보여 줍니다.",
     ["Show quest marks on the minimap"] = "미니맵에 퀘스트 표시",
     ["Size on the minimap"] = "미니맵 표시 크기",
@@ -376,6 +379,7 @@ ns.Locale.add("ko", {
     ["After the bar."] = "생명력 바 뒤.",
     ["Size on the nameplate"] = "이름표 표시 크기",
     ["Quest drops on their tooltips"] = "툴팁에 퀘스트 드랍 표시",
+    ["Quests they give, take and drop"] = "주는 퀘스트, 받는 퀘스트, 드랍 퀘스트",
     ["From the Auctionator addon; without it, vendor prices are used."] = "Auctionator 애드온의 가격입니다. 없으면 상인 가격을 씁니다.",
     ["OneMoreQuest's own words"] = "OneMoreQuest 자체 문구",
     ["Quests, places, people and items keep the names the game gives them."] = "퀘스트, 장소, 인물, 아이템은 게임의 이름을 그대로 씁니다.",

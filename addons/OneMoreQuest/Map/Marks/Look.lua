@@ -332,6 +332,10 @@ function MapMarks.formatQuestSign(questId, isTurnIn)
         .. "|r"
 end
 
+-- The sign a mark's quests are listed with in a tooltip (QuestTooltip.addListed): a "!" for a giver's, a "?" for a
+-- turn-in's
+local LISTED_KINDS = { giver = "offer", turnIn = "turnIn" }
+
 ---Forgets the quests' kinds (the game told of quests' tags since, or the cities' donations were found).
 function MapMarks.forgetIconKinds()
     fixedKinds = {}
@@ -457,8 +461,6 @@ local function createDisc(parent, layer, level)
     return disc
 end
 
-local WHITE = { 1, 1, 1 }
-
 ---The map's gamepad cursor on the mark: what A does on it, with A's icon, as the game's own pins say it (in place of
 ---the mouse's clicks).
 ---@return boolean isAdded
@@ -486,25 +488,20 @@ local function showTooltip(button)
         -- level, group mark and experience (and with Shift held, what it asks)
         GameTooltip:AddLine(mark.lines[1], 1, 0.82, 0)
         for _, member in ipairs(mark.members) do
-            local prefix = (member.kind == "giver" or member.kind == "turnIn")
-                    and (MapMarks.formatQuestSign(member.questId, member.kind == "turnIn") .. " ")
-                or ""
+            local kind = LISTED_KINDS[member.kind]
             if member.questIds then
                 -- A shared "!" or "?": each of its quests (its first line names the NPC)
                 for lineIndex = 2, #member.questIds + 1 do
-                    ns.QuestTooltip.addTitle(
+                    ns.QuestTooltip.addListed(
                         GameTooltip,
-                        prefix .. member.lines[lineIndex],
+                        member.lines[lineIndex],
                         member.questIds[lineIndex - 1],
-                        WHITE,
-                        true
+                        kind
                     )
-                    ns.QuestTooltip.addDetails(GameTooltip, member.questIds[lineIndex - 1], { isBrief = true })
                 end
             else
                 local title = (member.lines and member.lines[1] or ""):gsub(" %- .*$", "")
-                ns.QuestTooltip.addTitle(GameTooltip, prefix .. title, member.questId, WHITE, true)
-                ns.QuestTooltip.addDetails(GameTooltip, member.questId, { isBrief = true })
+                ns.QuestTooltip.addListed(GameTooltip, title, member.questId, kind)
             end
         end
         if not addPadLine(button) then
@@ -566,8 +563,7 @@ function MapMarks.addMarkLines(tooltip, mark)
                 { isBrief = mark.kind == "giver", hasTurnIn = mark.kind == "turnIn" }
             )
         elseif sharedId then
-            ns.QuestTooltip.addTitle(tooltip, line, sharedId, WHITE, true)
-            ns.QuestTooltip.addDetails(tooltip, sharedId, { isBrief = true })
+            ns.QuestTooltip.addListed(tooltip, line, sharedId, LISTED_KINDS[mark.kind])
         elseif lineIndex == 1 then
             tooltip:AddLine(line, 1, 0.82, 0) -- the person
         else

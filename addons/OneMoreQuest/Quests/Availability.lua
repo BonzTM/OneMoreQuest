@@ -63,30 +63,90 @@ function Availability.getPlayer(unit)
     }
 end
 
----@return number levels How far below a character a quest is low-level ("trivial"): the game's own range for
----them (UnitQuestTrivialLevelRange, what greys a quest in the game's lists), so a quest is low-level here exactly
----when the game shows it grey. Without the game's answer, the classic rule for their level.
+---@return number levels How many levels below a character a quest still counts ("green"): one more below and it is
+---low-level ("trivial"), its "!" hidden without the game's tracking of low-level quests. For the player's character
+---the game's own range (C_QuestLog.GetTrivialRange: what its quest givers and their quest lists go by; its
+---UnitQuestTrivialLevelRange and C_QuestLog.IsQuestTrivial answer by a narrower one, and call low-level a quest
+---the game still offers in the open). For anyone else, and without the game's answer, the classic rule.
 local function getTrivialGap(level, unit)
-    local range = UnitQuestTrivialLevelRange and UnitQuestTrivialLevelRange(unit or "player")
-    if type(range) == "number" and range > 0 then
-        return range
+    if (unit == nil or unit == "player") and C_QuestLog and C_QuestLog.GetTrivialRange then
+        local range = C_QuestLog.GetTrivialRange()
+        if type(range) == "number" and range > 0 then
+            return range
+        end
     end
-    -- The classic grey levels: 5 below up to level 5, then a tenth of the level and 5, from 40 a fifth and 1
+    -- The classic green levels: 5 below up to level 5, then a tenth of the level and 5, from 40 a fifth of it
     if level <= 5 then
         return 5
     elseif level < 40 then
         return math.floor(level / 10) + 5
     end
-    return math.floor(level / 5) + 1
+    return math.floor(level / 5)
 end
 Availability.getTrivialGap = getTrivialGap
 
----@return boolean isBelow The quest itself is so far below the player that the game greys it: low-level
-local function isBelowPlayer(questId, player)
+---@param player { level: number, unit: string? } Whom it is asked for
+---@return boolean isTrivial The quest is low-level ("trivial") as the game counts it: further below the character
+---than the game's range, or, for the player's character, called low-level in a quest giver's own list of quests
+---(GameOffers.isCalledLowLevel: the game's word, where the quest's level in the data is not the game's)
+function Availability.isTrivial(questId, player)
     local questLevel = ns.Database.getQuestField(questId, "questLevel") or 0
-    -- The player's own gap when set ("more than 5 levels below me"), else the game's grey
+    if questLevel > 0 and player.level - questLevel > getTrivialGap(player.level, player.unit) then
+        return true
+    end
+    return player.unit == "player" and ns.GameOffers.isCalledLowLevel(questId)
+end
+
+---@return boolean isBelow The quest itself is so far below the player that it is low-level: as the game counts it,
+---or by the player's own gap when set ("more than 5 levels below me")
+local function isBelowPlayer(questId, player)
     local gap = tonumber(ns.settings.lowLevelGap) or 0
-    return questLevel > 0 and player.level - questLevel > (gap > 0 and gap or getTrivialGap(player.level, player.unit))
+    if gap > 0 then
+        local questLevel = ns.Database.getQuestField(questId, "questLevel") or 0
+        return questLevel > 0 and player.level - questLevel > gap
+    end
+    return Availability.isTrivial(questId, player)
+end
+
+---@return number? index The game's minimap tracking of low-level quests (its grey "!"), found by its filter,
+---whatever the client's language; by its English name on a client without filters
+---@return boolean? isActive Whether it is on
+local function findGameLowLevelTracking()
+    local minimap = C_Minimap
+    if not (minimap and minimap.GetNumTrackingTypes and minimap.GetTrackingInfo) then
+        return nil
+    end
+    local wanted = Enum and Enum.MinimapTrackingFilter and Enum.MinimapTrackingFilter.TrivialQuests
+    for index = 1, minimap.GetNumTrackingTypes() or 0 do
+        local info = minimap.GetTrackingInfo(index)
+        local filter = wanted and minimap.GetTrackingFilter and minimap.GetTrackingFilter(index)
+        if (filter and filter.filterID == wanted) or (not wanted and info and info.name == "Low-Level Quests") then
+            return index, info ~= nil and info.active == true
+        end
+    end
+    return nil
+end
+
+---The game's own tracking of low-level quests set as OneMoreQuest's switch is, as the switch is flipped: the two are
+---one switch.
+function Availability.setGameLowLevelTracking(isOn)
+    local index, isActive = findGameLowLevelTracking()
+    if index and isActive ~= isOn and C_Minimap.SetTracking then
+        C_Minimap.SetTracking(index, isOn)
+    end
+end
+
+---OneMoreQuest's switch set as the game's tracking of low-level quests is (at login, and when it is changed in the
+---game's tracking menu): low-level quests are shown exactly where the game shows its own.
+---@return boolean hasChanged The switch changed: the lists and the marks are to be drawn again
+function Availability.followGameLowLevelTracking()
+    local index, isActive = findGameLowLevelTracking()
+    if not index or ns.settings.shouldShowLowLevel == isActive then
+        return false
+    end
+    ns.settings.shouldShowLowLevel = isActive
+    Availability.invalidate()
+    return true
 end
 
 local function isDone(questId)
@@ -288,26 +348,42 @@ local function isGivenOnlyByUnfriendly(questId)
     return true
 end
 
----Whether a quest is meant for this character at all: its race and class, an event's only while it runs, and not of
----a kind the settings leave out (isLeftOutBySettings).
-local function isForCharacter(questId, player)
+---Whether a quest is meant for this character at all: one really in the game, its race and class, an event's only
+---while it runs, and not of a kind the settings leave out (isLeftOutBySettings). Not whether they can take it yet.
+---@return string? exclusion Why the quest is not for this character at all, in the missed-quests report's words
+---(English, for the developers: the rule, and the list or field it read); nil when it is for them
+local function getExclusion(questId, player)
     -- (Questie's list hides every event quest all year, as Questie shows each only while its event runs: one whose
     -- event runs now is offered, Events says. An unlisted quest is listed once its giver offers it: addGameOffers.)
     local isHidden = ns.HiddenQuests[questId] or ns.UnlistedQuests[questId]
-    if (isHidden and not ns.Events.isQuestOffered(questId)) or ns.QuestState.isMissingFromGame(questId) then
-        return false -- not really in the game (the game itself said so, for the second)
+    if isHidden and not ns.Events.isQuestOffered(questId) then
+        return "on the list of quests not in the game (HiddenQuests)"
+    end
+    if ns.QuestState.isMissingFromGame(questId) then
+        return "the game said it does not have it"
     end
     if isLeftOutBySettings(questId) then
-        return false
+        return "left out by the settings"
     end
     if ns.Events.isEventQuest(questId) and not ns.Events.isQuestOffered(questId) then
-        return false -- (an event's quest, offered only while it runs)
+        return "an event's quest, its event not running"
     end
     if isGivenOnlyByUnfriendly(questId) then
-        return false
+        return "its givers are not friendly to the character"
     end
-    return isRaceAllowed(questId, player) and isClassAllowed(questId, player)
+    if not isRaceAllowed(questId, player) then
+        return "not for the character's race (requiredRaces)"
+    end
+    if not isClassAllowed(questId, player) then
+        return "not for the character's class (requiredClasses)"
+    end
+    return nil
 end
+
+local function isForCharacter(questId, player)
+    return getExclusion(questId, player) == nil
+end
+Availability.isForCharacter = isForCharacter
 
 local MAX_LEAD_STEPS = 15
 local chainLeads = {} -- [questId:level:kind] = the lead found, or false; cleared with the lists
@@ -423,7 +499,14 @@ local SPECIALIZATION_SPELLS = {
     [202] = { 20219, 20222 }, -- Engineering: Gnomish, Goblin
 }
 
+---@return boolean isKnown The player knows the spell: by the game's spell book (C_SpellBook), as its own older
+---functions ask it; those are there on Forever only while its deprecation fallbacks are loaded
 local function isSpellKnown(spellId)
+    local book = C_SpellBook
+    if book and book.IsSpellKnown then
+        return book.IsSpellKnown(spellId) == true
+            or (book.IsSpellInSpellBook ~= nil and book.IsSpellInSpellBook(spellId, nil, false) == true)
+    end
     return (IsPlayerSpell and IsPlayerSpell(spellId)) or (IsSpellKnown and IsSpellKnown(spellId)) or false
 end
 
@@ -467,23 +550,36 @@ end
 ---@return boolean isClosed Another quest has closed this one for good: the next step of its chain, or the quest it
 ---is a breadcrumb for, taken; the other side of its choice taken; or a quest that ends it done (one that disables it,
 ---or the one it is available only until)
-local function isClosedByOtherQuest(questId)
+local CLOSED_WHEN_TAKEN = { "nextQuestInChain", "breadcrumbForQuestId" } -- fields naming a quest that closes it
+local CLOSED_WHEN_DONE = { "disabledByQuest", "availableUntilCompleted" }
+
+---@return string? field The database field by which another quest closes this one: the next step or the quest it
+---leads to taken, one it excludes taken, or one that ends it done
+---@return number? closingQuestId That quest
+local function getClosingQuest(questId)
     local get = ns.Database.getQuestField
-    local nextQuestId, leadsToQuestId = get(questId, "nextQuestInChain") or 0, get(questId, "breadcrumbForQuestId") or 0
-    if (nextQuestId ~= 0 and isTaken(nextQuestId)) or (leadsToQuestId ~= 0 and isTaken(leadsToQuestId)) then
-        return true
+    for _, field in ipairs(CLOSED_WHEN_TAKEN) do
+        local otherQuestId = get(questId, field) or 0
+        if otherQuestId ~= 0 and isTaken(otherQuestId) then
+            return field, otherQuestId
+        end
     end
     for _, exclusiveQuestId in ipairs(get(questId, "exclusiveTo") or {}) do
         if isTaken(exclusiveQuestId) then
-            return true
+            return "exclusiveTo", exclusiveQuestId
         end
     end
-    local disablingQuestId = get(questId, "disabledByQuest") or 0
-    if disablingQuestId ~= 0 and isDone(disablingQuestId) then
-        return true
+    for _, field in ipairs(CLOSED_WHEN_DONE) do
+        local otherQuestId = get(questId, field) or 0
+        if otherQuestId ~= 0 and isDone(otherQuestId) then
+            return field, otherQuestId
+        end
     end
-    local untilQuestId = get(questId, "availableUntilCompleted") or 0
-    return untilQuestId ~= 0 and isDone(untilQuestId)
+    return nil
+end
+
+local function isClosedByOtherQuest(questId)
+    return getClosingQuest(questId) ~= nil
 end
 
 ---@return boolean isOpened The quests asked for first are done (any one of preQuestSingle, every one of
@@ -820,6 +916,62 @@ computeBlocker = function(questId, player)
     return getLevelBlocker(questId, player)
 end
 
+-- A blocker in the missed-quests report's words (English, for the developers), with the database fields it read
+local BLOCKER_REPORTS = {
+    quest = function(blocker)
+        return blocker.isAfter
+                and string.format("waits for quest %d to be done (preQuestSingle, preQuestGroup)", blocker.questId)
+            or string.format("waits for quest %d to be taken (parentQuest, availableStartingWith)", blocker.questId)
+    end,
+    level = function(blocker)
+        return string.format("needs level %d (requiredLevel)", blocker.level or 0)
+    end,
+    reputation = function()
+        return "needs a reputation (requiredMinRep)"
+    end,
+    skill = function()
+        return "needs a profession (requiredSkill)"
+    end,
+    spell = function()
+        return "needs a spell (requiredSpell)"
+    end,
+    other = function()
+        return "needs ranks the addon cannot check (requiredRanks)"
+    end,
+    refused = function()
+        return "its giver left it out when talked to before"
+    end,
+}
+
+---Which of the addon's rules holds a quest back, in the missed-quests report's words (English, for the developers):
+---the rule, and the database field and quest it read, so that a report says where the data or the rule is wrong.
+---@return string? reason Nil when the rules let the character pick it up now
+function Availability.describeHoldBack(questId, player)
+    local exclusion = getExclusion(questId, player)
+    if exclusion then
+        return exclusion
+    end
+    if isTaken(questId) then
+        return "taken or done already"
+    end
+    local field, closingQuestId = getClosingQuest(questId)
+    if field then
+        return string.format("closed by quest %d (%s)", closingQuestId, field)
+    end
+    if isAboveMaxLevel(questId, player) then
+        return string.format(
+            "the character is above its maximum level, %d (requiredMaxLevel)",
+            ns.Database.getQuestField(questId, "requiredMaxLevel") or 0
+        )
+    end
+    local blocker, isClosed = Availability.getBlocker(questId, player)
+    if isClosed then
+        return "closed by a spell, a maximum reputation, or earlier quests none of which is for the character"
+    end
+    local describe = blocker and BLOCKER_REPORTS[blocker.kind]
+    return describe and describe(blocker) or nil
+end
+
 ---Why a character cannot take a quest, judged by what anyone can see of them: race, class and level. Whether
 ---they did it already or still need an earlier quest only their own game knows.
 ---@param player { level: number, raceMask: number?, classMask: number? } From Availability.getPlayer
@@ -1151,9 +1303,15 @@ local function composeGameOffer(offer, zoneId, player, position, wasConsidered)
     quest.isFromGame = true
     quest.distance, quest.direction, quest.nearestPlace =
         ns.Geometry.getNearest(quest.places, position, ns.Database.getUiMapId)
-    local reason = not isKnown and "not in the quest database"
-        or wasConsidered and "the addon's rules said it was not available"
-        or "the quest database starts it in another place"
+    local reason = "the quest database starts it in another place"
+    if not isKnown then
+        reason = "not in the quest database"
+    elseif wasConsidered then
+        -- Which rule, and what it read: a report then says whether the data or the rule is wrong
+        local holdBack = Availability.describeHoldBack(questId, player)
+        reason = holdBack and ("the addon's rules held it back: " .. holdBack)
+            or "the addon's rules said it was not available"
+    end
     if offer.npcName then
         reason = reason .. "; offered by " .. offer.npcName .. " when talked to"
     end
@@ -1486,6 +1644,31 @@ function Availability.getBlockedQuests(zoneId, options)
     table.sort(list.quests, isNearerUnlock)
     cache[cacheKey] = { quests = list.quests, hiddenCount = list.hiddenCount, time = now }
     return list.quests, list.hiddenCount
+end
+
+-- What a creature with no quests of a kind gets: one list for all of them, asked for at every tooltip, to read only
+local NO_QUESTS = {}
+
+---@return number[] questIds The quests started by an item a creature drops (not one that drops all over the world);
+---empty while the index is not built. To read only.
+function Availability.getDropStartedQuestIds(npcId)
+    return index and index.startedByDropFrom and index.startedByDropFrom[npcId] or NO_QUESTS
+end
+
+---@return number[] questIds The quests handed in to a creature (whether in the log or not), none when it will not
+---deal with the player's faction; empty while the index is not built. To read only.
+function Availability.getTakenQuestIds(npcId)
+    return index and index.takenBy and index.takenBy[npcId] or NO_QUESTS
+end
+
+---@return boolean isOpen A quest started by an item can be picked up now, and is not far above the player (the
+---database often asks no level for these: the Available list's rule, isItemStartOutOfReach)
+function Availability.isDropStartOpen(questId, player)
+    if not Availability.isEligible(questId, player) then
+        return false
+    end
+    local questLevel = ns.Database.getQuestField(questId, "questLevel") or 0
+    return questLevel <= player.level + MAX_ITEM_LEVELS_ABOVE
 end
 
 ---@return number[]? questIds The quests that need this one first; nil while the index is not built
@@ -2424,6 +2607,15 @@ ns.registerModule({
         end,
         PLAYER_ENTERING_WORLD = function()
             Availability.forgetPlayerZone()
+            if Availability.followGameLowLevelTracking() then
+                ns.queueRefresh()
+            end
+        end,
+        -- The game's tracking menu: its low-level quests switched on or off there
+        MINIMAP_UPDATE_TRACKING = function()
+            if Availability.followGameLowLevelTracking() then
+                ns.queueRefresh()
+            end
         end,
     },
 })

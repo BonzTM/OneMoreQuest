@@ -222,7 +222,7 @@ test("every switch on the settings page is a real setting with a default", funct
             expectEqual(type(ns.settings[key]), "boolean", "setting " .. key)
         end
     end
-    expectEqual(count, 48, "settings switched on the page")
+    expectEqual(count, 50, "settings switched on the page")
     -- Settings with several values: each one's values are what the code acts on (the options as the page has them:
     -- some are made by a helper, a colour for each kind of quest)
     for _, section in ipairs(ns.SettingsPage.SECTIONS) do
@@ -649,6 +649,48 @@ test(
         MenuUtil, ns.MapDock.showQuest = savedMenu, savedShowQuest
     end
 )
+
+test("both quest menus carry OneMoreQuest's tag and the quest, for other addons' entries", function()
+    local ns, state = createAddon()
+    setQuest(state, 301, false, { killObjective(2, 12) })
+    ns.Tracker.create()
+    ns.Log.create()
+    -- A menu description that takes any call, keeping the tags set on it
+    local tags = {}
+    local function makeDescription()
+        return setmetatable({}, {
+            __index = function()
+                return function()
+                    return makeDescription()
+                end
+            end,
+        })
+    end
+    local root = makeDescription()
+    rawset(root, "SetTag", function(_, tag, contextData)
+        tags[#tags + 1] = { tag = tag, questId = contextData and contextData.questID }
+    end)
+    local savedMenu = MenuUtil
+    MenuUtil = {
+        CreateContextMenu = function(owner, generator)
+            generator(owner, root)
+        end,
+    }
+    local entry
+    for _, group in ipairs(ns.Model.compose(nil).groups) do
+        for _, candidate in ipairs(group.entries) do
+            entry = candidate.questId == 301 and candidate or entry
+        end
+    end
+    ns.Tracker.openQuestMenu(entry, UIParent)
+    ns.Log.openQuestMenu(301, true)
+    MenuUtil = savedMenu
+    expectEqual(#tags, 2, "each menu tagged once")
+    for _, tagged in ipairs(tags) do
+        expectEqual(tagged.tag, "MENU_ONEMOREQUEST_QUEST", "OneMoreQuest's own tag, not the game's")
+        expectEqual(tagged.questId, 301, "the quest in the context data")
+    end
+end)
 
 test("the tracker's quest menu comes in groups split by lines, a picture before every entry", function()
     local ns, state = createAddon()

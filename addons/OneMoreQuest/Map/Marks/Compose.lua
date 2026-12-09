@@ -1906,6 +1906,44 @@ local function useGiverLists()
     return options, changeKey
 end
 
+---@param isPaced boolean Only GIVER_ZONES_AT_ONCE zones not worked out yet at this drawing, the rest later
+---@param milliseconds number? Fewer still: once this long is spent, the rest wait (at least one zone a frame)
+---@return table pacing What one drawing works out of the zones' quests to pick up (MapMarks.getZoneGiverQuests)
+function MapMarks.beginGiverPacing(isPaced, milliseconds)
+    local deadline = milliseconds and debugprofilestop and debugprofilestop() + milliseconds
+    return { options = useGiverLists(), isPaced = isPaced and ns.frameNumber > 0, workedOut = 0, deadline = deadline }
+end
+
+---@return boolean isSpent The drawing has worked out its share of zones: their count, or its time
+local function isPacingSpent(pacing)
+    if not pacing.isPaced or pacing.workedOut == 0 then
+        return false
+    end
+    return pacing.workedOut >= MapMarks.GIVER_ZONES_AT_ONCE
+        or (pacing.deadline and debugprofilestop() > pacing.deadline)
+end
+
+---A zone's quests to pick up, kept while they stay what they are. A zone not worked out yet waits for a later frame
+---once the drawing's pacing has worked out its share (MapMarks.areGiversIncomplete: Draw finishes them, then draws).
+---@param pacing table From MapMarks.beginGiverPacing
+---@return AvailableQuest[]? quests Nil when left for later
+function MapMarks.getZoneGiverQuests(zoneId, pacing)
+    local zoneQuests = giverQuestsByZone[zoneId]
+    if zoneQuests then
+        return zoneQuests
+    end
+    if isPacingSpent(pacing) then
+        MapMarks.areGiversIncomplete = true
+        return nil
+    end
+    pacing.workedOut = pacing.workedOut + 1
+    zoneQuests = ns.Availability.getQuests(zoneId, pacing.options)
+    if ns.frameNumber > 0 then -- (in the tests, where no frames run, the quests change under a test)
+        giverQuestsByZone[zoneId] = zoneQuests
+    end
+    return zoneQuests
+end
+
 ---The quests to pick up shown on a map: the zone's, and on a map another addon joins its neighbours onto (OpenMap)
 ---those of every zone in view too, each quest once.
 ---@return AvailableQuest[] quests
@@ -1928,24 +1966,11 @@ local function getMapGiverQuests(mapId)
         end
     end
     local quests, isQuestListed, listedSize, listedZone = {}, {}, {}, {}
-    local options = useGiverLists()
     -- With the kept drawing, a few zones not worked out yet at a drawing, the rest at the next ones (Draw asks for
     -- them: MapMarks.areGiversIncomplete): zoomed out to a continent, forty zones' lists at once held the game up
-    local isPaced = ns.frameNumber > 0 and ns.MapMarksWorld.isOn()
-    local workedOut = 0
+    local pacing = MapMarks.beginGiverPacing(ns.MapMarksWorld.isOn())
     for _, zoneId in ipairs(zoneIds) do
-        local zoneQuests = giverQuestsByZone[zoneId]
-        if not zoneQuests then
-            if isPaced and workedOut >= MapMarks.GIVER_ZONES_AT_ONCE then
-                MapMarks.areGiversIncomplete = true
-            else
-                workedOut = workedOut + 1
-                zoneQuests = ns.Availability.getQuests(zoneId, options)
-                if ns.frameNumber > 0 then -- (in the tests, where no frames run, the quests change under a test)
-                    giverQuestsByZone[zoneId] = zoneQuests
-                end
-            end
-        end
+        local zoneQuests = MapMarks.getZoneGiverQuests(zoneId, pacing)
         -- A quest that several zones list (an item dropped by creatures found in two of them: each zone lists the
         -- spawns it knows of) is taken from the zone that lists the most places for it, the same one whatever map
         -- is underneath. Taken from the shown map's own zone first, as it was, its mark stood on another spawn
@@ -2005,6 +2030,7 @@ end
 function MapMarks.finishGivers(mapId)
     MapMarks.areGiversIncomplete = false
     getMapGiverQuests(mapId)
+    MapMarks.composeContinentGivers(mapId, nil) -- (a continent's zones, for its "!" with a count)
     local isComplete = not MapMarks.areGiversIncomplete
     MapMarks.areGiversIncomplete = false
     return isComplete
@@ -2105,30 +2131,44 @@ local function addQuestGivers(givers, quest, mapId, spoilers, selectedQuestId)
 end
 
 ---The quests to pick up on a map, each giver's quests sharing one "!" (mergeGivers), added to `marks`.
+---@return table[] badges On a continent's map, each zone's "!" with its count (Pills), to be drawn under the rest
 local function addGiverMarks(marks, mapId, spoilers)
     if not ns.Availability.isReady() or not ns.Availability.isShownOnMap() then
-        return
+        return NONE
     end
     if spoilers and spoilers.get("pickup") == "none" then
-        return -- (no quests to pick up shown: Spoilers)
+        return NONE -- (no quests to pick up shown: Spoilers)
     end
     local selectedQuestId = ns.Log.getHighlightedAvailableQuestId()
-    -- Hidden by the "!" button on the map (MapDock): none but the quest selected on the Available tab
-    local isHidden = ns.settings.areMapGiversHidden == true
     local givers = {} -- one mark per quest first; then the quests of one giver share theirs (mergeGivers)
     for _, quest in ipairs(getMapGiverQuests(mapId)) do
-        if
-            not quest.availableAtLevel
-            and not quest.isHandedInHere
-            and (not isHidden or quest.questId == selectedQuestId)
-            and (not spoilers or MapMarks.isGiverQuestShown(spoilers, quest.questId))
-        then
+        if MapMarks.isGiverShown(quest, spoilers) then
             addQuestGivers(givers, quest, mapId, spoilers, selectedQuestId)
         end
+    end
+    -- A continent's map: its zones' quests to pick up, one "!" with a count for each zone, and the quest selected on
+    -- the Available tab at its own spot (Pills)
+    local badges, selected = MapMarks.composeContinentGivers(mapId, spoilers)
+    for _, quest in ipairs(selected) do
+        addQuestGivers(givers, quest, mapId, spoilers, selectedQuestId)
     end
     for _, mark in ipairs(MapMarks.mergeGivers(givers)) do
         marks[#marks + 1] = mark
     end
+    return badges
+end
+
+---@return boolean isShown A quest to pick up has its "!" on the map now: it can be picked up (not a few levels on),
+---not handed in where it starts, not hidden by the map's "!" button (MapDock: all but the quest selected on the
+---Available tab), and not held back (Spoilers)
+function MapMarks.isGiverShown(quest, spoilers)
+    if quest.availableAtLevel or quest.isHandedInHere then
+        return false
+    end
+    if ns.settings.areMapGiversHidden == true and quest.questId ~= ns.Log.getHighlightedAvailableQuestId() then
+        return false
+    end
+    return not spoilers or MapMarks.isGiverQuestShown(spoilers, quest.questId)
 end
 
 local SAME_SPOT = 0.002 -- marks of one NPC this close on the map (a fraction of it) are one place of theirs
@@ -2623,7 +2663,7 @@ function MapMarks.compose(mapId, isPeekIgnored)
             addQuestMarks(marks, entry, mapId, false, numbers[questId], spoilers)
         end
     end
-    addGiverMarks(marks, mapId, spoilers)
+    local badges = addGiverMarks(marks, mapId, spoilers)
     addTurnInPreview(marks, mapId, spoilers)
     if focusedEntry then
         addQuestMarks(marks, focusedEntry, mapId, true, numbers[focusedQuestId], spoilers)
@@ -2631,7 +2671,11 @@ function MapMarks.compose(mapId, isPeekIgnored)
     for _, entry in ipairs(pendingEntries) do
         addPendingTurnIn(marks, entry, mapId, spoilers)
     end
-    return groupDungeonMarks(MapMarks.joinGiversAndTurnIns(MapMarks.mergeTurnIns(marks)), mapId, spoilers)
+    local composed = groupDungeonMarks(MapMarks.joinGiversAndTurnIns(MapMarks.mergeTurnIns(marks)), mapId, spoilers)
+    for index, badge in ipairs(badges) do
+        table.insert(composed, index, badge) -- (first: drawn under the marks, which say more)
+    end
+    return composed
 end
 
 -- A list's own number, the same while the list is the same table: what is made of a kept list of places (the kept

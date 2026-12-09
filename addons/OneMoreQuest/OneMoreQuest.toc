@@ -63,6 +63,8 @@ Loot\Loot.lua
 Loot\Drops.lua
 Loot\Profit.lua
 Loot\KillCounter.lua
+UI\GiverTooltip.lua
+UI\StarterTooltip.lua
 UI\UnitTooltip.lua
 Chronicle\History.lua
 Chronicle\Chronicle.lua

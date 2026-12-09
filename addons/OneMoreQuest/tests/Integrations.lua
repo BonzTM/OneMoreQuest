@@ -373,6 +373,48 @@ test("QuestieDB's drop corrections apply on top of the Wowhead rates, up to the 
     expectEqual(ns.Database.getItemDropChance(9999, 7), 0.5, "a drop only the corrections know is added")
 end)
 
+test(
+    "a QuestieDB with GetLibQuestieDB is asked for its library once, by name and contract, and its global never read",
+    function()
+        local asked = {}
+        GetLibQuestieDB = function(contract, addonName)
+            asked[#asked + 1] = { contract = contract, addonName = addonName }
+            return LibQuestieDB -- (the fake game's, made just before the addon's files load)
+        end
+        local isFine, problem = pcall(function()
+            local ns = createAddon()
+            expectEqual(#asked, 1, "asked once")
+            expectEqual(asked[1].contract, 6, "for contract 6")
+            expectEqual(asked[1].addonName, "OneMoreQuest", "naming the addon")
+            LibQuestieDB = nil -- the global gone: what the addon was given still answers
+            expectEqual(ns.Database.isAvailable(), true, "the library it was given is used")
+            expectEqual(ns.Database.getQuestField(101, "name") ~= nil, true, "and read from")
+            expectEqual(ns.Database.checkContract(), true, "given the library: the contract is supported")
+        end)
+        GetLibQuestieDB = nil
+        if not isFine then
+            error(problem, 0)
+        end
+    end
+)
+
+test("a QuestieDB that refuses the contract says why, and OneMoreQuest reads nothing of it", function()
+    GetLibQuestieDB = function()
+        return nil, "OneMoreQuest needs QuestieDB contract 6; this QuestieDB supports 7 to 9."
+    end
+    local isFine, problem = pcall(function()
+        local ns = createAddon()
+        expectEqual(ns.Database.isAvailable(), false, "no library: nothing read")
+        local isSupported, reason = ns.Database.checkContract()
+        expectEqual(isSupported, false, "refused")
+        expectEqual(reason:find("supports 7 to 9", 1, true) ~= nil, true, "in QuestieDB's own words")
+    end)
+    GetLibQuestieDB = nil
+    if not isFine then
+        error(problem, 0)
+    end
+end)
+
 test("QuestieDB's contract is checked, and its source mode shown, on the About line and once in chat", function()
     local ns = createAddon()
     local printed = {}

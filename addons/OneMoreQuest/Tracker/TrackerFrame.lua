@@ -218,6 +218,7 @@ function Tracker.openQuestMenu(entry, owner)
     local questId = entry.questId
     ns.openMenu(owner, function(_, root)
         ns.Widgets.setMenuFonts(root) -- Czech letters in the game's menu
+        ns.PublicAPI.tagQuestMenu(root, questId) -- other addons' entries after ours
         root:CreateTitle(entry.title)
         QuestMenu.addFollowItems(root, entry, owner)
         root:CreateDivider()
@@ -439,7 +440,7 @@ local function createRow()
             return
         end
         local isFocused = row.entry.questId == activeQuestId
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetOwner(self, Tracker.getTooltipAnchor())
         GameTooltip:AddLine(ns.L(isFocused and "Click to stop focusing" or "Click to focus it"), 1, 1, 1)
         if not isFocused then
             GameTooltip:AddLine(
@@ -923,6 +924,19 @@ local isMomentFoldUndone = false
 ---@return number opacity The whole tracker's (settings.trackerOpacity), 0.2 to 1: never so faint it is lost
 function Tracker.getOpacity()
     return math.max(0.2, math.min(1, tonumber(ns.settings.trackerOpacity) or 1))
+end
+
+---The side the tracker's tooltips open on: toward the screen's middle, so that a tracker moved to the screen's left
+---is not hidden under its own tooltips (at the right, where the game keeps its tracker, they open to its left).
+---@return string anchor "ANCHOR_LEFT" or "ANCHOR_RIGHT", for GameTooltip:SetOwner
+function Tracker.getTooltipAnchor()
+    local x = frame and frame:GetCenter()
+    local screenX = UIParent:GetCenter()
+    if type(x) ~= "number" or type(screenX) ~= "number" then
+        return "ANCHOR_LEFT"
+    end
+    local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return x * scale < screenX and "ANCHOR_RIGHT" or "ANCHOR_LEFT"
 end
 
 ---@return number opacity Its dark background's (settings.trackerBackgroundOpacity), 0.1 to 1
@@ -1592,7 +1606,7 @@ local function createResizeHandle(kind)
         if SetCursor then
             pcall(SetCursor, "UI_RESIZE_CURSOR")
         end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetOwner(self, Tracker.getTooltipAnchor())
         GameTooltip:AddLine(
             ns.L(
                 self.kind == "width" and "Drag: wider or narrower"
@@ -1770,7 +1784,7 @@ function Tracker.create()
     frame.foldGlow:SetBlendMode("ADD")
     frame.foldGlow:SetAlpha(0.6)
     frame.foldButton:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetOwner(self, Tracker.getTooltipAnchor())
         GameTooltip:AddLine(ns.L(Tracker.isFolded() and "Unfold the tracker" or "Fold the tracker"), 1, 1, 1)
         GameTooltip:Show()
     end)

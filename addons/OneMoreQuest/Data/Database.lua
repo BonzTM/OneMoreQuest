@@ -1,27 +1,45 @@
-local _, ns = ...
+local addonName, ns = ...
 
--- Thin layer over the QuestieDB addon (global LibQuestieDB). Its getters return nil for unknown IDs, 0 for
+-- Thin layer over the QuestieDB addon, the only file that reads it. Its getters return nil for unknown IDs, 0 for
 -- missing numbers and nil for empty tables, except quest startedBy, finishedBy and objectives.
 local Database = {}
 ns.Database = Database
 
 local zoneMaps
 
+-- The QuestieDB contract OneMoreQuest is written against: 6, asked for by name through GetLibQuestieDB (QuestieDB
+-- 1.1.12), so that QuestieDB can tell the player which addon to update when its API changes. A QuestieDB from before
+-- has only the global library, checked against 4: the race and class masks quests are filtered by (Enum.raceMaskById,
+-- Enum.classKeys)
+local CONTRACT, OLD_CONTRACT = 6, 4
+
+-- QuestieDB's library, asked for once as this file loads (QuestieDB loads first: the TOC's Dependencies). A local of
+-- this name, so that nothing below reads the global, which QuestieDB counts against the addons that still read it.
+-- Nil when QuestieDB refuses the contract (it says why in the chat itself, and in `refusal`).
+local LibQuestieDB, refusal
+if GetLibQuestieDB then
+    LibQuestieDB, refusal = GetLibQuestieDB(CONTRACT, addonName)
+else
+    LibQuestieDB = _G.LibQuestieDB -- a QuestieDB from before 1.1.12
+end
+
 function Database.isAvailable()
     return type(LibQuestieDB) == "table" and LibQuestieDB.Quest ~= nil
 end
 
--- The QuestieDB contract OneMoreQuest is written against: 4 brings the race and class masks it filters quests by
--- (Enum.raceMaskById, Enum.classKeys)
-local CONTRACT = 4
-
 ---@return boolean isSupported The installed QuestieDB supports the contract OneMoreQuest needs
 ---@return string? problem Why not, in QuestieDB's own words
 function Database.checkContract()
-    if not Database.isAvailable() or type(LibQuestieDB.RequireContract) ~= "function" then
+    if not Database.isAvailable() then
+        return false, type(refusal) == "string" and refusal or "QuestieDB is missing or too old"
+    end
+    if GetLibQuestieDB then
+        return true -- (it gave the library: the contract is one it supports)
+    end
+    if type(LibQuestieDB.RequireContract) ~= "function" then
         return false, "QuestieDB is missing or too old"
     end
-    local isSupported, problem = LibQuestieDB.RequireContract(CONTRACT)
+    local isSupported, problem = LibQuestieDB.RequireContract(OLD_CONTRACT)
     return isSupported == true, problem
 end
 

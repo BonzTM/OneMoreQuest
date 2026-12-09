@@ -138,7 +138,11 @@ ns.Locale.add("cs", {
     -- Quest tooltips: experience, and the details with Shift held
     ["%s XP"] = "%s XP",
     ["Hold Shift for details"] = "Podrž Shift pro podrobnosti",
-    ["Rewards: %s"] = "Odměny: %s",
+    ["Then %d more quest in its chain"] = {
+        "Potom ještě %d quest v řetězci",
+        "Potom ještě %d questy v řetězci",
+        "Potom ještě %d questů v řetězci",
+    },
     ["From level %d"] = "Od levelu %d",
     ["Turn in to %s, %s"] = "Odevzdat: %s, %s",
     ["Show quests to pick up"] = "Ukázat questy k přijetí",

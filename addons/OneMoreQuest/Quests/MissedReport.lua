@@ -77,7 +77,12 @@ function MissedReport.show()
     end
     -- The window's own words on every showing, in the addon's language; the report stays English, for the developers
     reportFrame.title:SetText(ns.L("%s: missed quests", ns.ADDON_TITLE))
-    reportFrame.hint:SetText(ns.L("Press Ctrl+C to copy, then paste it into a bug report for OneMoreQuest."))
+    reportFrame.hint:SetText(
+        ns.L(
+            "Press Ctrl+C to copy, then paste it into a new issue at %s.",
+            (ns.GameOffers.ISSUES_URL:gsub("^https://", ""))
+        )
+    )
     ns.Widgets.setButtonFonts(reportFrame.clearButton) -- the game's button fonts lack Czech letters
     ns.Widgets.setButtonFonts(reportFrame.closeButton)
     reportFrame.clearButton:SetText(ns.L("Clear the list"))

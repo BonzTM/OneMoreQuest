@@ -128,6 +128,7 @@ ns.Locale.add("cs", {
     ["A bar under each drop objective: your kills against the kills an average player needs for the same drops."] = "Lišta pod každým drop cílem: tvoje killy proti killům, které na stejné dropy potřebuje průměrný hráč.",
     ["Quest drops on creatures' tooltips"] = "Quest dropy v tooltipech mobů",
     ["Hovering a creature, or your target's portrait, shows the quest items it drops with their chances, and the kills it counts for."] = "Najetí na moba nebo na portrét targetu ukáže quest itemy, které dropuje, s jejich šancí, a pro které killy se počítá.",
+    ["Hovering a creature names the quests it gives and those an item it drops would start, those you can take now, and the quests ready to hand in to it. Hovering an item that starts a quest names it."] = "Najetí na postavu ukáže questy, které dává, a ty, které by začal item z jejího dropu, ty, co můžeš vzít hned, a questy, které jí můžeš odevzdat. Najetí na item, který začíná quest, ho ukáže.",
     ["Show what a quest is worth"] = "Ukazovat, kolik quest vynese",
     ["An estimate (~): its money, best reward item, and loot from the kills left."] = "Odhad (~): jeho peníze, nejlepší odměna a loot ze zbývajících killů.",
     ["Use auction prices"] = "Používat ceny z aukce",
@@ -213,7 +214,7 @@ ns.Locale.add("cs", {
 
     -- /omq missing: the window and the messages (the report itself stays English, for the developers)
     ["%s: missed quests"] = "%s: přehlédnuté questy",
-    ["Press Ctrl+C to copy, then paste it into a bug report for OneMoreQuest."] = "Zkopíruj přes Ctrl+C a vlož do hlášení chyby pro OneMoreQuest.",
+    ["Press Ctrl+C to copy, then paste it into a new issue at %s."] = "Zkopíruj přes Ctrl+C a vlož do nového hlášení na %s.",
     ["Clear the list"] = "Vymazat seznam",
     ["follow a quest first: its nearest place is measured."] = "nejdřív sleduj quest: měří se jeho nejbližší místo.",
     ["%d place where the game's quests differ from the quest database; the report to copy is open."] = {
@@ -294,6 +295,8 @@ ns.Locale.add("cs", {
     ["Size on the map"] = "Velikost na mapě",
     ["Quest marks and quest givers on the world map."] = "Značky questů a questgiverů na mapě světa.",
     ["No marks on continent and world maps"] = "Žádné značky na mapě kontinentu a světa",
+    ["Quests to pick up on continent maps"] = "Úkoly k převzetí na mapě kontinentu",
+    ['One "!" for each zone, with how many quests you can pick up there. Click it for the zone.'] = "Jeden „!“ pro každou zónu s počtem úkolů, které tam můžeš převzít. Kliknutím ukážeš zónu.",
     ["Those maps stay clean; a zone's map shows everything."] = "Tyhle mapy zůstanou čisté; mapa zóny ukáže všechno.",
     ["Show quest marks on the minimap"] = "Ukazovat značky questů na minimapě",
     ["Size on the minimap"] = "Velikost na minimapě",
@@ -408,6 +411,7 @@ ns.Locale.add("cs", {
     ["After the bar."] = "Za barem.",
     ["Size on the nameplate"] = "Velikost na nameplatu",
     ["Quest drops on their tooltips"] = "Quest dropy v jejich tooltipech",
+    ["Quests they give, take and drop"] = "Questy, které dávají, přijímají a dropují",
     ["From the Auctionator addon; without it, vendor prices are used."] = "Z addonu Auctionator; bez něj se použijí ceny u vendora.",
     ["OneMoreQuest's own words"] = "Texty OneMoreQuestu",
     ["Quests, places, people and items keep the names the game gives them."] = "Questy, místa, postavy a předměty si nechávají jména ze hry.",

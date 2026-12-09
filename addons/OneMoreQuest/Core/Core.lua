@@ -47,6 +47,7 @@ local CreateFrame = ns.CreateFrame
 local DEFAULT_SETTINGS = {
     isShown = true,
     shouldShowUnitQuests = true, -- a creature's tooltip lists the quest items it drops (with chances) and kills it counts for
+    shouldShowStarterQuests = true, -- a creature's tooltip names the quests it gives, takes back and its drops start; an item's, the quest it starts
     isLocked = false,
     trackerScale = 1, -- the tracker's size, text included: larger on a big or ultrawide screen at a small UI scale
     trackerWidth = 260, -- how wide the tracker is, set by dragging the grip at its title's left end
@@ -79,6 +80,7 @@ local DEFAULT_SETTINGS = {
     shouldShowFocusedAreasOnly = false, -- areas drawn only for the quest in focus
     shouldFadeMarksNearPlayer = false, -- minimap marks over the player's arrow faded
     shouldHideMarksOnContinents = false, -- continent and world maps without marks
+    shouldShowContinentGivers = true, -- a continent's map: one "!" per zone, with how many quests to pick up there
     shouldShowNameplateIcons = true, -- the nameplate of a creature your quests still need shows what they want of it
     nameplateLook = "lines", -- how: "lines" (one per objective) or "icons" (one per objective, beside the plate)
     nameplateLineSide = "bottom", -- where the lines go: "bottom" (under the bar) or "top" (over the name)
@@ -96,7 +98,7 @@ local DEFAULT_SETTINGS = {
     shouldAutoTurnIn = false, -- ready quests are handed in when there is no reward to choose
     shouldKeepUntracked = false, -- a quest moving on is not tracked by it (the game's way, kept when off): QuestState
     lowLevelGap = 0, -- levels below the player past which a quest is low-level; 0: as the game greys them out
-    shouldShowDungeonLeadIns = true, -- low-level quests still offered when their chain leads to a dungeon's (or a raid's) quest in range
+    shouldShowDungeonLeadIns = false, -- low-level quests still offered when their chain leads to a dungeon's (or a raid's) quest in range
     shouldShowAnyLeadIns = false, -- ... or to any quest in range (takes in the one above)
     shouldHideBuiltInTracker = true,
     integrations = {}, -- [integration id] = { isOn = false }: only where the player switched one from its default
@@ -168,7 +170,7 @@ local DEFAULT_SETTINGS = {
     shouldAnnounceObjectives = false, -- say in group chat when an objective is done
     shouldAnnounceSolo = false, -- show those lines in the player's own chat when not in a group
     killCounts = {}, -- [character] = { [questId] = { [objective] = { kills, knownKills, chanceSum, startFulfilled } } }
-    missedQuests = {}, -- [questId] = { title, zoneId, reason }: quests the game offered that the lists missed
+    missedQuests = {}, -- [questId] = { title, zoneId, reason, versions }: quests the game offered that the lists missed
     preloadPictures = {}, -- the pictures the quest window showed at its last first opening: asked for at login (PicturePreload)
     questsNotInGame = {}, -- [game build] = { [questId] = true }: quests the database knows that the game said it has not (false: a giver offered it since)
     hasAnsweredQuestie = false, -- the player answered whether to turn Questie off, so it is not asked again
@@ -229,6 +231,22 @@ end
 
 -- What OneMoreQuest costs, and its errors kept: Core/Timing.lua (loaded first)
 local Timing = ns.Timing
+
+---Puts a link in the chat: into the message being typed, or a newly opened one. By the game's own chat functions
+---(ChatFrameUtil); the older globals are there on Forever only while its deprecation fallbacks are loaded.
+---@return boolean isLinked
+function ns.insertChatLink(link)
+    local insert = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
+    if insert and insert(link) then
+        return true
+    end
+    local open = ChatFrameUtil and ChatFrameUtil.OpenChat or ChatFrame_OpenChat
+    if open then
+        open(link)
+        return true
+    end
+    return false
+end
 
 ---@return boolean isLoaded The addon of that folder name is loaded and running
 function ns.isAddOnLoaded(name)

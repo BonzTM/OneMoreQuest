@@ -33,6 +33,7 @@ add(read_globals, {
     "TnnysMobLoot_Starter",
     "TnnysMobLoot_Forever",
     "ChatThrottleLib",
+    "GetLibQuestieDB", -- (QuestieDB 1.1.12 and later; the list above is made with an older one)
 })
 -- The game's frames from addons it loads on demand: there once loaded (each use checks first)
 add(read_globals, { "BattlefieldMapFrame" })

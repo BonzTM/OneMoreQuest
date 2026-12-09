@@ -366,12 +366,15 @@ test("experience, money and the profit estimate follow the rewards' choice", fun
         return true
     end
     read = catchTooltip()
+    ns.QuestTooltip.addTitle(GameTooltip, "Bandit Trouble", 201)
     ns.QuestTooltip.addDetails(GameTooltip, 201)
     local details = read()
-    expectEqual(details:find(ns.Widgets.formatMoney(300), 1, true) ~= nil, true, "the quest's own money")
+    expectEqual(details:find(ns.Widgets.formatMoney(300), 1, true) ~= nil, true, "the quest's own money, on its title")
+    expectEqual(details:find("850", 1, true), nil, "still without the experience")
     expectEqual(details:find("Envoy Maldrek", 1, true), nil, "and no turn-in held back")
     ns.Spoilers.setChoice("rewards", "hidden")
     read = catchTooltip()
+    ns.QuestTooltip.addTitle(GameTooltip, "Bandit Trouble", 201)
     ns.QuestTooltip.addDetails(GameTooltip, 201)
     expectEqual(read():find(ns.Widgets.formatMoney(300), 1, true), nil, "hidden: no money either")
     IsShiftKeyDown = savedShift
@@ -418,3 +421,55 @@ test("the party's counts still show with everything held back", function()
     removeGroup()
     C_AddOns = savedAddOns
 end)
+
+test(
+    "a creature's tooltip lists the party's counts under each objective, and keeps the game's lines of quests it leaves out",
+    function()
+        local ns, state = createWith(nil)
+        addProfitData()
+        setQuest(state, 301, false, { killObjective(2, 12), itemObjective(1, 4) })
+        local savedAddOns = C_AddOns -- (removeGroup clears it; the tests after this one need it)
+        installGroup(state)
+        state.partyMembers.party1.questIds = { [301] = true }
+        local gameLines = { { leftText = "Mira Dawnfield" }, { leftText = " - 7/12 Roadside Bandit slain" } }
+        C_TooltipInfo = {
+            GetQuestPartyProgress = function()
+                return { lines = gameLines }
+            end,
+        }
+        local readTooltip = catchTooltip()
+        ns.UnitTooltip.addLines(GameTooltip, 5001)
+        local text = readTooltip()
+        expectEqual(text:find("Mira Dawnfield = |cffffffff7/12|r", 1, true) ~= nil, true, "Mira's bandits, under ours")
+        expectEqual(text:find("Olen Rusk", 1, true), nil, "Olen, not on the quest, is not listed")
+        gameLines[2] = nil -- (the game tells no count of hers, as inside a dungeon)
+        readTooltip = catchTooltip()
+        ns.UnitTooltip.addLines(GameTooltip, 5001)
+        text = readTooltip()
+        expectEqual(
+            text:find("Mira Dawnfield = |cffa0a0a0?|r", 1, true) ~= nil,
+            true,
+            "a count nobody told reads ?: the game's rows are left out, so she is not dropped with them"
+        )
+        -- The game's lines are left out quest by quest: one only a member has keeps them, its party rows with it
+        local savedData, savedTypes = Enum.TooltipDataType, Enum.TooltipDataLineType
+        Enum.TooltipDataType, Enum.TooltipDataLineType = { Unit = 2, Item = 0 }, { QuestObjective = 8, QuestTitle = 17 }
+        rawset(GameTooltip, "processingInfo", {
+            tooltipData = { type = 2, guid = "Creature-0-4372-1-15-5001-00002B3C1D" },
+        })
+        local function addGameLine(lineData)
+            return ns.UnitTooltip.leaveOutGameLine(GameTooltip, lineData)
+        end
+        expectEqual(addGameLine({ type = 17, id = 999 }), false, "a quest only Mira has: its title stays")
+        expectEqual(addGameLine({ type = 8 }), false, "and its rows")
+        expectEqual(addGameLine({ type = 17, id = 301 }), true, "a quest ours cover: its title is left out")
+        expectEqual(addGameLine({ type = 8 }), true, "and its rows, the party's too")
+        expectEqual(addGameLine({ type = 17, id = 999 }), false, "the member's quest again: kept")
+        expectEqual(addGameLine({ type = 17 }), true, "a title without its quest: all or nothing, not the one before")
+        rawset(GameTooltip, "processingInfo", nil)
+        Enum.TooltipDataType, Enum.TooltipDataLineType, C_TooltipInfo = savedData, savedTypes, nil
+        removeGroup()
+        C_AddOns = savedAddOns
+        removeProfitData()
+    end
+)

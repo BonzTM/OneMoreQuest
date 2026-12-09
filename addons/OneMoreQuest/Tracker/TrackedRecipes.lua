@@ -116,12 +116,10 @@ end
 
 ---Puts the recipe's link in the chat: into the message being typed, or a newly opened one.
 local function linkRecipe(recipeId)
-    local link = C_TradeSkillUI.GetRecipeLink(recipeId)
-    if not link then
-        return
-    end
-    if not (ChatEdit_InsertLink and ChatEdit_InsertLink(link)) and ChatFrame_OpenChat then
-        ChatFrame_OpenChat(link)
+    -- (not in the game's API documentation; its own recipe tracker links with it)
+    local link = C_TradeSkillUI.GetRecipeLink and C_TradeSkillUI.GetRecipeLink(recipeId)
+    if link then
+        ns.insertChatLink(link)
     end
 end
 
