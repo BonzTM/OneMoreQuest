@@ -536,8 +536,8 @@ local SPOT_CACHE_LIMIT = 20000 -- spots kept; the cache starts over past this
 local spotVector -- one vector for every question (no garbage per spot)
 
 ---@return boolean? isExplored The game's answer for the spot (C_MapExplorationInfo.GetExploredAreaIDsAtPosition): the
----areas explored there, none where the fog lies; a capital's map has no fog. Nil where the client cannot say.
-local function askExploredSpot(zoneId, uiMapId, x, y)
+---areas explored there, none where the fog lies. Nil where the client cannot say.
+local function askExploredSpot(uiMapId, x, y)
     local info = C_MapExplorationInfo
     if not (info and info.GetExploredAreaIDsAtPosition and CreateVector2D) then
         return nil
@@ -553,13 +553,23 @@ local function askExploredSpot(zoneId, uiMapId, x, y)
     if not isFine then
         return nil
     end
-    -- (a capital's map has no fog to lift: the game answers nothing there, explored or not)
-    isExplored = (type(areaIds) == "table" and next(areaIds) ~= nil) or ns.Database.isCapital(zoneId)
+    isExplored = type(areaIds) == "table" and next(areaIds) ~= nil
     if exploredSpotCount >= SPOT_CACHE_LIMIT then
         exploredSpots, exploredSpotCount = {}, 0
     end
     exploredSpots[key], exploredSpotCount = isExplored, exploredSpotCount + 1
     return isExplored
+end
+
+---@return boolean hasFog The game draws fog over this map. A map without fog (a city's, a battleground's) gives no
+---explored textures and names no explored area, exactly as a zone never set foot in does: only the map's own flag
+---tells them apart. A client that does not give the flag still knows the capitals.
+local function hasFog(zoneId, uiMapId)
+    local hasMapFog = ns.Database.hasMapFog(uiMapId)
+    if hasMapFog == nil then
+        return not ns.Database.isCapital(zoneId)
+    end
+    return hasMapFog
 end
 
 ---@return boolean isExplored The player has explored this spot of the zone's map (always true where the game keeps
@@ -573,7 +583,10 @@ function Spoilers.isExplored(zoneId, x, y)
     if not uiMapId then
         return true
     end
-    local isSpotExplored = askExploredSpot(zoneId, uiMapId, x, y)
+    if not hasFog(zoneId, uiMapId) then
+        return true
+    end
+    local isSpotExplored = askExploredSpot(uiMapId, x, y)
     if isSpotExplored ~= nil then
         return isSpotExplored
     end
