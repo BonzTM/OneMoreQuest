@@ -92,6 +92,12 @@ local function isItemStartTold(questId, itemId)
     return choice ~= "met" or ns.Spoilers.hasSeenDrop(itemId) or ns.QuestState.getItemCount(itemId) ~= 0
 end
 
+---@return boolean isOffered A quest from a drop can be picked up now, and is not a low-level quest the settings leave
+---out, as the map's "!" leaves it out
+local function isDropStartOffered(questId, player)
+    return ns.Availability.isDropStartOpen(questId, player) and ns.GiverTooltip.isLevelKept(questId, player)
+end
+
 ---@return number[] questIds The quests an item a creature drops would start, that the player can pick up now
 function StarterTooltip.composeCreature(npcId)
     local questIds = {}
@@ -100,7 +106,7 @@ function StarterTooltip.composeCreature(npcId)
     end
     local player = ns.Availability.getPlayer()
     for _, questId in ipairs(ns.Availability.getDropStartedQuestIds(npcId)) do
-        if ns.Availability.isDropStartOpen(questId, player) and isDropStartTold(questId, npcId) then
+        if isDropStartOffered(questId, player) and isDropStartTold(questId, npcId) then
             questIds[#questIds + 1] = questId
         end
     end

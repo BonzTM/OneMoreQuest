@@ -1440,3 +1440,14 @@ test("an item names the quest it starts only when the quest is the character's t
     setQuest(state, 506, false)
     expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "a quest in the log is not one to pick up")
 end)
+
+test("a creature's drops name a low-level quest only when low-level quests are shown", function()
+    local ns, state = createAddon()
+    ns.Spoilers.create()
+    ns.Availability.prepare()
+    expectEqual(ns.StarterTooltip.composeCreature(5001)[1], 519, "the bandit's orders, at the quest's level")
+    state.playerLevel = 30
+    expectEqual(#ns.StarterTooltip.composeCreature(5001), 0, "twenty levels on, the quest is left out")
+    ns.settings.shouldShowLowLevel = true
+    expectEqual(ns.StarterTooltip.composeCreature(5001)[1], 519, "unless low-level quests are shown")
+end)

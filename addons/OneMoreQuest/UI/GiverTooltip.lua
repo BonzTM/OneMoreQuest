@@ -31,13 +31,15 @@ local function isTakerTold(questId, npcId)
     return choice ~= "met" or ns.Spoilers.hasMet(npcId)
 end
 
----@return boolean isOffered The player can pick the quest up now, and it is not one of the low-level quests the
----settings leave out (the Available list's and the map's rule)
-local function isOffered(questId, player)
-    if not ns.Availability.isEligible(questId, player) then
-        return false
-    end
+---@return boolean isKept The quest is not one of the low-level quests the settings leave out ("Show low-level
+---quests": the Available list's and the map's rule), for a giver's quests and a drop's alike
+function GiverTooltip.isLevelKept(questId, player)
     return ns.settings.shouldShowLowLevel or not ns.Availability.isLowLevel(questId, player)
+end
+
+---@return boolean isOffered The player can pick the quest up now, and it is not a low-level quest left out
+local function isOffered(questId, player)
+    return ns.Availability.isEligible(questId, player) and GiverTooltip.isLevelKept(questId, player)
 end
 
 ---@return number[] questIds The quests a creature gives that the player can pick up now, as far as the spoiler choices
