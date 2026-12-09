@@ -128,13 +128,15 @@ test("/omq spoilers picks a preset by name", function()
     expectEqual(ns.Spoilers.getPreset(), "hints", "an unknown word changes nothing")
 end)
 
----Runs a body with the game's exploration answers replaced, and puts the game's own back whatever the body does: a
----failed expectation must not leave this test's fog to the tests after it.
-local function withExploration(exploration, body)
-    local saved = C_MapExplorationInfo
-    C_MapExplorationInfo = exploration
+---Runs a body with the game's answers about its maps replaced, and puts the game's own back whatever the body does:
+---a failed expectation must not leave this test's fog to the tests after it.
+---@param game table { exploration = C_MapExplorationInfo's stand-in, getMapInfo = C_Map.GetMapInfo's (optional) }
+local function withMaps(game, body)
+    local savedExploration, savedGetMapInfo = C_MapExplorationInfo, C_Map.GetMapInfo
+    C_MapExplorationInfo = game.exploration
+    C_Map.GetMapInfo = game.getMapInfo or savedGetMapInfo
     local isFine, problem = pcall(body)
-    C_MapExplorationInfo = saved
+    C_MapExplorationInfo, C_Map.GetMapInfo = savedExploration, savedGetMapInfo
     if not isFine then
         error(problem, 0)
     end
@@ -154,7 +156,7 @@ test("the map's fog spot by spot, as the game answers: a zone never visited is a
             return (x < 0.5 and y < 0.5) and { 1 } or nil -- (the north-west quarter explored)
         end,
     }
-    withExploration(exploration, function()
+    withMaps({ exploration = exploration }, function()
         ns.Spoilers.setPreset("hints")
         ns.Spoilers.reset()
         expectEqual(ns.Spoilers.isExplored(85, 20, 20), true, "explored where the game says so")
@@ -177,4 +179,35 @@ test("every quest to pick up is named, counted and listed with All and with Hint
     expectEqual(ns.Spoilers.isEveryPickupNamed(), false, "Explorer: only givers met")
     expectEqual(ns.Spoilers.isEveryPickupNamed("all"), true, "a drawing's own choice: all")
     expectEqual(ns.Spoilers.isEveryPickupNamed("none"), false, "a drawing's own choice: none")
+end)
+
+test("a map the game draws no fog on is explored everywhere, a zone's map is not", function()
+    local ns = createAddon()
+    -- The game's own map table: a zone's map carries the ShowOverlays flag (2), a city's or a battleground's does not
+    local flagsByMap = { [1420] = 2, [1421] = 0, [1458] = 4 }
+    local function getMapInfo(mapId)
+        return flagsByMap[mapId] and { mapID = mapId, mapType = 3, flags = flagsByMap[mapId] } or nil
+    end
+    local asked = 0
+    local exploration = {
+        GetExploredMapTextures = function()
+            return nil
+        end,
+        GetExploredAreaIDsAtPosition = function()
+            asked = asked + 1
+            return nil -- (nothing explored anywhere: a zone never visited, and every map without fog)
+        end,
+    }
+    withMaps({ exploration = exploration, getMapInfo = getMapInfo }, function()
+        ns.Spoilers.setPreset("hints")
+        ns.Spoilers.reset()
+        expectEqual(ns.Database.hasMapFog(1420), true, "a zone's map has fog")
+        expectEqual(ns.Database.hasMapFog(1421), false, "a map without the flag has none")
+        expectEqual(ns.Database.hasMapFog(1454), nil, "a map the game says nothing about: not known")
+        expectEqual(ns.Spoilers.isExplored(85, 50, 50), false, "a zone never visited is still all fog")
+        expectEqual(ns.Spoilers.isExplored(130, 50, 50), true, "no fog to lift: explored, though no capital")
+        expectEqual(ns.Spoilers.isExplored(1497, 50, 50), true, "another flag alone is no fog either")
+        expectEqual(asked, 1, "the game is asked about a spot only where fog can lie")
+        expectEqual(ns.Spoilers.isExplored(1637, 50, 50), true, "without the flag, a capital is still known")
+    end)
 end)
