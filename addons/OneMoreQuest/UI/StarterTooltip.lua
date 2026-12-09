@@ -53,7 +53,8 @@ end
 
 ---@return boolean isTold Where a quest is picked up may be told (Spoilers' "pickup": always, once its starter was
 ---met, never). A quest from a drop counts as met once its item dropped, or once this creature was killed, as the
----map's "!" counts it.
+---map's "!" counts it. This is the "pickup" choice alone: a kill does not yet say what the creature drops, which
+---the "drops" choice decides after it (isDropStartTold: in Explorer, the item must have dropped from this creature).
 local function isPickupTold(questId, npcId)
     local choice = ns.Spoilers.get("pickup", questId)
     if choice == "none" then
