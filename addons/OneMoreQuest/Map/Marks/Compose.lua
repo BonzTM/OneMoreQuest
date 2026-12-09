@@ -1179,24 +1179,12 @@ function MapMarks.isGiverQuestShown(spoilers, questId)
     return choice ~= "met" or isStarterMet(spoilers, questId)
 end
 
----@return boolean isHints The pickup choice is "Hints": a quest starting in land not explored yet shows as a hint
-local function isPickupHints(spoilers, questId)
-    return spoilers ~= nil and spoilers.get("pickup", questId) == "hints"
-end
-
 ---@param quest table A quest to pick up (Availability): its questId and places
 ---@return boolean isHinted The quest shows only as a hint (the pickup choice "Hints", every place it starts in the
----map's fog): a faint "!" on a glow somewhere near, saying neither who gives it nor exactly where
+---map's fog): a faint "!" on a glow somewhere near, saying neither who gives it nor exactly where. The rule is
+---Spoilers' own (Spoilers.isPickupHinted), the same for the lists; never while this drawing holds nothing back.
 function MapMarks.isGiverHinted(spoilers, quest)
-    if not isPickupHints(spoilers, quest.questId) or isExactHint(spoilers, quest.questId) then
-        return false
-    end
-    for _, place in ipairs(quest.places or NONE) do
-        if isPlaceUnfogged(spoilers, place) then
-            return false
-        end
-    end
-    return true
+    return spoilers ~= nil and spoilers.isPickupHinted(quest)
 end
 
 -- A hint's spot: the place moved off by a step whose direction is fixed by the stretch of land it is in (about a
@@ -2205,7 +2193,11 @@ end
 ---creatures would otherwise put a "!" on every spawn point. The selected quest's first carries where it starts (its
 ---spawns and its tooltip's rows), once.
 local function addQuestGivers(givers, quest, mapId, spoilers, selectedQuestId)
-    local countBefore = #givers
+    -- Under the pickup choice "Hints", none of it in explored land: a hint where it starts, so no quest is missed
+    if MapMarks.isGiverHinted(spoilers, quest) then
+        addHintGivers(givers, quest, mapId, spoilers, selectedQuestId)
+        return
+    end
     local line = string.format("[%d] %s", quest.level, quest.title)
         .. (quest.starterName and (" - " .. quest.starterName) or "")
     local hasLabels = quest.questId ~= selectedQuestId
@@ -2230,10 +2222,6 @@ local function addQuestGivers(givers, quest, mapId, spoilers, selectedQuestId)
             mark.starterName, mark.level = quest.starterName, quest.level
             givers[#givers + 1] = mark
         end
-    end
-    -- None of it in explored land, under the pickup choice "Hints": a hint where it starts, so no quest is missed
-    if #givers == countBefore and isPickupHints(spoilers, quest.questId) then
-        addHintGivers(givers, quest, mapId, spoilers, selectedQuestId)
     end
 end
 

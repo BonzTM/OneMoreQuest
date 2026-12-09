@@ -1071,18 +1071,6 @@ local function composeHintedQuest(quest)
     return copy
 end
 
----@return boolean isExplored A quest to pick up starts somewhere the player has explored (the map's fog), or inside
----an instance, or nowhere known: the pickup choice "Hints" shows it as "All" does
-local function isPickupStartExplored(quest)
-    local places = quest.places or {}
-    for _, place in ipairs(places) do
-        if place.x < 0 or ns.Spoilers.isExplored(place.zoneId, place.x, place.y) then
-            return true
-        end
-    end
-    return #places == 0
-end
-
 ---@param choice string List.getPickupChoice(), asked once by the drawing
 ---@return table[] quests Those of the quests to pick up the choice lets be named; the same list when it names all.
 ---With "Hints" every quest is kept, those starting in land not explored yet as hints (composeHintedQuest).
@@ -1093,7 +1081,8 @@ function List.keepToPickUp(quests, choice)
     local kept = {}
     if choice == "hints" then
         for index, quest in ipairs(quests) do
-            kept[index] = isPickupStartExplored(quest) and quest or composeHintedQuest(quest)
+            -- (which are hints is Spoilers' rule, the map's too: the list names no giver the map keeps back)
+            kept[index] = ns.Spoilers.isPickupHinted(quest) and composeHintedQuest(quest) or quest
         end
         return kept
     end

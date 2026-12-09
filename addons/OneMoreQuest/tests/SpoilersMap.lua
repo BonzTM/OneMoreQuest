@@ -479,3 +479,66 @@ test(
         restore()
     end
 )
+
+---The north-west quarter of every map explored, the rest in fog, as the game answers spot by spot.
+---@return function restore
+local function fogAllButNorthWest()
+    local saved = C_MapExplorationInfo
+    C_MapExplorationInfo = {
+        GetExploredMapTextures = function()
+            return nil
+        end,
+        GetExploredAreaIDsAtPosition = function(_, position)
+            local x, y = position:GetXY()
+            return (x < 0.5 and y < 0.5) and { 1 } or nil
+        end,
+    }
+    return function()
+        C_MapExplorationInfo = saved
+    end
+end
+
+test("quests to pick up as hints: one rule for the map and the list, for what is a hint", function()
+    local ns = createAddon()
+    ns.Availability.prepare()
+    local restore = fogAllButNorthWest()
+    startSpoilers(ns, { pickup = "hints" })
+    ns.Spoilers.reset() -- (the fog read again)
+    local fogged, explored = { zoneId = 85, x = 70, y = 70 }, { zoneId = 85, x = 20, y = 20 }
+    local inside = { zoneId = 85, x = -1, y = -1 }
+    expectEqual(ns.Spoilers.isPickupPlaceFogged(501, fogged), true, "a start in fog is kept back")
+    expectEqual(ns.Spoilers.isPickupPlaceFogged(501, explored), false, "one in explored land is not")
+    expectEqual(ns.Spoilers.isPickupPlaceFogged(501, inside), false, "nor one inside an instance")
+    local function isHintedEverywhere(quest)
+        local isHinted = ns.Spoilers.isPickupHinted(quest)
+        expectEqual(ns.MapMarks.isGiverHinted(ns.Spoilers, quest), isHinted, "the map's answer is the same")
+        local kept = ns.LogList.keepToPickUp({ quest }, "hints")[1]
+        expectEqual(kept.isPickupHinted == true, isHinted, "and the list's")
+        return isHinted
+    end
+    expectEqual(isHintedEverywhere({ questId = 501, places = { fogged } }), true, "every start in fog: a hint")
+    expectEqual(isHintedEverywhere({ questId = 501, places = { fogged, explored } }), false, "one explored: as All")
+    expectEqual(isHintedEverywhere({ questId = 501, places = { fogged, inside } }), false, "one in an instance: too")
+    expectEqual(isHintedEverywhere({ questId = 501, places = {} }), false, "no place known: nothing to keep back")
+    expectEqual(ns.MapMarks.isGiverHinted(nil, { questId = 501, places = { fogged } }), false, "nothing held back")
+    -- The zone's own quests: the map draws as hints exactly those the list tells as hints
+    local isListHinted = {}
+    for _, quest in ipairs(ns.LogList.keepToPickUp(ns.Availability.getQuests(TIRISFAL, {}), "hints")) do
+        isListHinted[quest.questId] = quest.isPickupHinted == true
+    end
+    local hintCount, exactCount = 0, 0
+    for _, mark in ipairs(getMarks(ns.MapMarks.compose(1420), "giver")) do
+        for _, questId in ipairs(mark.questIds or { mark.questId }) do
+            expectEqual(
+                isListHinted[questId],
+                mark.isHint == true,
+                "quest " .. questId .. ": a hint on both, or on neither"
+            )
+            hintCount, exactCount = hintCount + (mark.isHint and 1 or 0), exactCount + (mark.isHint and 0 or 1)
+        end
+    end
+    expectEqual(hintCount > 0 and exactCount > 0, true, "the zone has both kinds to compare")
+    ns.Spoilers.giveHint(501, ns.Spoilers.HINT_EXACT)
+    expectEqual(isHintedEverywhere({ questId = 501, places = { fogged } }), false, "shown exactly by the hint ladder")
+    restore()
+end)

@@ -614,10 +614,8 @@ end
 local function addGiverQuest(givers, quest, selectedQuestId, spoilers)
     local place = quest.nearestPlace or quest.places[1]
     -- A quest starting in the map's fog under the pickup choice "Hints": a faint "!" on a glow near where it starts
-    local isHint = place ~= nil
-        and spoilers ~= nil
-        and spoilers.get("pickup", quest.questId) == "hints"
-        and not ns.MapMarks.isGiverPlaceShown(spoilers, quest.questId, place)
+    -- (the same quests as on the world map and in the list: MapMarks.isGiverHinted)
+    local isHint = place ~= nil and ns.MapMarks.isGiverHinted(spoilers, quest)
     if isHint then
         if place.x < 0 or not ns.MapMarks.isHintPlaceShown(spoilers, quest.questId, place) then
             return
