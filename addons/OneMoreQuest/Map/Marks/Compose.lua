@@ -2876,6 +2876,16 @@ local function composeQuestFeature(entry, isFocused, number, spoilers)
     }
 end
 
+---@return boolean hasHinted One of the places is kept back to a hint (Spoilers.isPickupPlaceFogged)
+local function hasHintedPlace(spoilers, questId, places)
+    for _, place in ipairs(places or NONE) do
+        if spoilers.isPickupPlaceFogged(questId, place) then
+            return true
+        end
+    end
+    return false
+end
+
 ---@return number? itemId The item creatures drop that starts the quest selected to pick up, when the kept drawing
 ---shows where they are (as it shows a tracked quest's): the quests to pick up are on the map, and the Spoilers
 ---choice names what drops it. nil otherwise: the marks' own drawing then shows what it may.
@@ -2895,7 +2905,15 @@ function MapMarks.getKeptPickUpItemId(questId, spoilers)
         return nil
     end
     local source = ns.Location.getStartItemSource(questId)
-    return source and not source.isWorldDrop and source.itemId or nil
+    if not source or source.isWorldDrop then
+        return nil
+    end
+    -- The kept drawing shows every creature's spawns and areas: none of it where a spawn is kept back to a hint
+    -- (Spoilers, pickup "Hints"), or the quest picked in the list would be given away on the map
+    if spoilers and hasHintedPlace(spoilers, questId, source.places) then
+        return nil
+    end
+    return source.itemId
 end
 
 ---The quest selected to pick up, where it starts from an item creatures drop: each creature's spawns, named with
@@ -3130,10 +3148,12 @@ function MapMarks.getGiverPatrolLines(mapId, isPeekIgnored)
             and not quest.availableAtLevel
             and not quest.isHandedInHere
             and (not spoilers or MapMarks.isGiverQuestShown(spoilers, quest.questId))
+            -- (a hint's giver is not to be shown, and their walk would show them; nor who takes the quest in, who
+            -- is often the giver)
+            and not MapMarks.isGiverHinted(spoilers, quest)
         then
             local isSelected = true
-            -- (a hint's giver is not to be shown: their walk would show them)
-            local npcIds = MapMarks.isGiverHinted(spoilers, quest) and {} or ns.Location.getStarterNpcIds(quest.questId)
+            local npcIds = ns.Location.getStarterNpcIds(quest.questId)
             if isSelected and (not spoilers or MapMarks.isTurnInShown(spoilers, quest.questId)) then
                 for _, npcId in ipairs((ns.Database.getQuestField(quest.questId, "finishedBy") or {})[1] or {}) do
                     npcIds[#npcIds + 1] = npcId

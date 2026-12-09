@@ -542,3 +542,93 @@ test("quests to pick up as hints: one rule for the map and the list, for what is
     expectEqual(isHintedEverywhere({ questId = 501, places = { fogged } }), false, "shown exactly by the hint ladder")
     restore()
 end)
+
+test(
+    "quests to pick up as hints: the quest picked shows no drop's spawns, no walk, and the map slides to the hint",
+    function()
+        local ns = createAddon()
+        ns.Availability.prepare()
+        startSpoilers(ns, { pickup = "hints", drops = "names" })
+        local saved = {
+            selected = ns.Log.getSelectedAvailableQuestId,
+            highlighted = ns.Log.getHighlightedAvailableQuestId,
+            showQuestPlace = ns.MapDock.showQuestPlace,
+            getShownZoneId = ns.MapDock.getShownZoneId,
+            npc = LibQuestieDB.Npc.Get,
+        }
+        local selectedId = 519 -- (starts from an item a creature drops)
+        ns.Log.getSelectedAvailableQuestId = function()
+            return selectedId
+        end
+        ns.Log.getHighlightedAvailableQuestId = function()
+            return selectedId
+        end
+        ns.MapMarksWorld.isForced = true
+        local isFine, problem = pcall(function()
+            expectEqual(
+                type(ns.MapMarks.getKeptPickUpItemId(519, ns.Spoilers)),
+                "number",
+                "explored: the kept drawing's"
+            )
+            local restore = fogEverything()
+            ns.Spoilers.reset() -- (the fog read again)
+            expectEqual(ns.MapMarks.getKeptPickUpItemId(519, ns.Spoilers), nil, "in fog: no spawns in the kept drawing")
+            for _, feature in ipairs(ns.MapMarks.composeFeatures(false)) do
+                expectEqual(feature.questId ~= 519, true, "nor a feature for it")
+            end
+            -- Who gives the quest and who takes it in both walk about: neither walk is drawn for a hint
+            selectedId = 501
+            local finishedBy = ns.Database.getQuestField(501, "finishedBy")
+            local walkers = {}
+            for _, npcId in ipairs(ns.Location.getStarterNpcIds(501)) do
+                walkers[npcId] = true
+            end
+            for _, npcId in ipairs(type(finishedBy) == "table" and finishedBy[1] or {}) do
+                walkers[npcId] = true
+            end
+            LibQuestieDB.Npc.Get = function(id, field)
+                if walkers[id] and field == "waypoints" then
+                    return { [85] = { { { 20, 20 }, { 30, 25 } } } }
+                end
+                return saved.npc(id, field)
+            end
+            expectEqual(next(walkers) ~= nil, true, "the quest has someone to walk")
+            expectEqual(#ns.MapMarks.getGiverPatrolLines(1420), 0, "in fog: no walk, the giver's nor the turn-in's")
+            restore()
+            ns.Spoilers.reset()
+            expectEqual(#ns.MapMarks.getGiverPatrolLines(1420) > 0, true, "explored: the walks are drawn")
+        end)
+        ns.MapMarksWorld.isForced = nil
+        ns.Log.getSelectedAvailableQuestId, ns.Log.getHighlightedAvailableQuestId = saved.selected, saved.highlighted
+        LibQuestieDB.Npc.Get = saved.npc
+        if not isFine then
+            error(problem, 0)
+        end
+        -- The quest clicked in the list while the map shows another zone: the map slides to the hint, not the giver
+        local restore = fogEverything()
+        ns.Spoilers.reset()
+        local shownPlace
+        ns.MapDock.showQuestPlace = function(_, place)
+            shownPlace = place
+        end
+        ns.MapDock.getShownZoneId = function()
+            return 130
+        end
+        ns.Log.create()
+        ns.MapDock.create()
+        ns.MapDock.apply()
+        ns.Log.showAvailable()
+        isFine, problem = pcall(function()
+            ns.LogActions.selectQuest(501)
+            expectEqual(type(shownPlace), "table", "the map is turned to somewhere")
+            for _, place in ipairs(ns.Location.getStarterPlaces(501)) do
+                expectEqual(shownPlace.x ~= place.x or shownPlace.y ~= place.y, true, "never to the giver's own spot")
+            end
+        end)
+        ns.MapDock.showQuestPlace, ns.MapDock.getShownZoneId = saved.showQuestPlace, saved.getShownZoneId
+        restore()
+        if not isFine then
+            error(problem, 0)
+        end
+    end
+)
