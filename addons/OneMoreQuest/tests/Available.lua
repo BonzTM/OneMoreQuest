@@ -1306,6 +1306,8 @@ test("a creature's tooltip names the quests its drops start, and the item's name
     expectEqual(#banditQuestIds, 1, "the bandit: its own orders only")
     expectEqual(banditQuestIds[1], 519, "not the pendant that drops all over the world")
     expectEqual(ns.StarterTooltip.addCreatureLines(tooltip, 5003), true, "a line for it")
+    expectEqual(ns.StarterTooltip.addCreatureLines(tooltip, 5002), false, "none for a wolf no quest names")
+    expectEqual(#lines, 2, "its tooltip is left as it was")
     expectEqual(lines[#lines]:find("[11] The Dropped Letter", 1, true) ~= nil, true, "its level and title")
     expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "the letter names its quest")
     expectEqual(ns.StarterTooltip.getItemQuestId(7001), nil, "an item that starts nothing names none")

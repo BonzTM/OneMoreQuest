@@ -42,14 +42,15 @@ local function isOffered(questId, player)
     return ns.Availability.isEligible(questId, player) and GiverTooltip.isLevelKept(questId, player)
 end
 
+---@param player table? The character as Availability describes them, when the caller has it already
 ---@return number[] questIds The quests a creature gives that the player can pick up now, as far as the spoiler choices
 ---let them be told
-function GiverTooltip.composeGiven(npcId)
+function GiverTooltip.composeGiven(npcId, player)
     local questIds = {}
     if not npcId then
         return questIds
     end
-    local player = ns.Availability.getPlayer()
+    player = player or ns.Availability.getPlayer()
     for _, questId in ipairs(ns.Availability.getGivenQuestIds(npcId)) do
         if isOffered(questId, player) and isGiverTold(questId, npcId) then
             questIds[#questIds + 1] = questId

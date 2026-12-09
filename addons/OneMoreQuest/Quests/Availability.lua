@@ -1489,22 +1489,25 @@ function Availability.getBlockedQuests(zoneId, options)
     return list.quests, list.hiddenCount
 end
 
+-- What a creature with no quests of a kind gets: one list for all of them, asked for at every tooltip, to read only
+local NO_QUESTS = {}
+
 ---@return number[] questIds The quests started by an item a creature drops (not one that drops all over the world);
----empty while the index is not built
+---empty while the index is not built. To read only.
 function Availability.getDropStartedQuestIds(npcId)
-    return index and index.startedByDropFrom and index.startedByDropFrom[npcId] or {}
+    return index and index.startedByDropFrom and index.startedByDropFrom[npcId] or NO_QUESTS
 end
 
 ---@return number[] questIds The quests a creature gives (whoever may take them), none when it will not deal with the
----player's faction; empty while the index is not built
+---player's faction; empty while the index is not built. To read only.
 function Availability.getGivenQuestIds(npcId)
-    return index and index.givenBy and index.givenBy[npcId] or {}
+    return index and index.givenBy and index.givenBy[npcId] or NO_QUESTS
 end
 
 ---@return number[] questIds The quests handed in to a creature (whether in the log or not), none when it will not
----deal with the player's faction; empty while the index is not built
+---deal with the player's faction; empty while the index is not built. To read only.
 function Availability.getTakenQuestIds(npcId)
-    return index and index.takenBy and index.takenBy[npcId] or {}
+    return index and index.takenBy and index.takenBy[npcId] or NO_QUESTS
 end
 
 ---@return boolean isOpen A quest started by an item can be picked up now, and is not far above the player (the

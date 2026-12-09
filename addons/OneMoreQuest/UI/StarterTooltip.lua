@@ -98,13 +98,14 @@ local function isDropStartOffered(questId, player)
     return ns.Availability.isDropStartOpen(questId, player) and ns.GiverTooltip.isLevelKept(questId, player)
 end
 
+---@param player table? The character as Availability describes them, when the caller has it already
 ---@return number[] questIds The quests an item a creature drops would start, that the player can pick up now
-function StarterTooltip.composeCreature(npcId)
+function StarterTooltip.composeCreature(npcId, player)
     local questIds = {}
     if not npcId then
         return questIds
     end
-    local player = ns.Availability.getPlayer()
+    player = player or ns.Availability.getPlayer()
     for _, questId in ipairs(ns.Availability.getDropStartedQuestIds(npcId)) do
         if isDropStartOffered(questId, player) and isDropStartTold(questId, npcId) then
             questIds[#questIds + 1] = questId
@@ -124,15 +125,28 @@ function StarterTooltip.composeCreatureLines(npcId)
             end
         end
     end
+    local player = ns.Availability.getPlayer() -- read once for both kinds of quest to pick up
     add(ns.GiverTooltip.composeTurnIns(npcId), TURN_IN_ATLAS)
-    add(ns.GiverTooltip.composeGiven(npcId), BANG_ATLAS)
-    add(StarterTooltip.composeCreature(npcId), BANG_ATLAS)
+    add(ns.GiverTooltip.composeGiven(npcId, player), BANG_ATLAS)
+    add(StarterTooltip.composeCreature(npcId, player), BANG_ATLAS)
     return lines
+end
+
+---@return boolean isListed The index names the creature for a quest: one it gives, takes back, or drops the start of.
+---Most creatures are in none of the lists: their tooltips stop here, with nothing read or made.
+local function hasQuestsListed(npcId)
+    local availability = ns.Availability
+    return #availability.getTakenQuestIds(npcId) > 0
+        or #availability.getGivenQuestIds(npcId) > 0
+        or #availability.getDropStartedQuestIds(npcId) > 0
 end
 
 ---Adds what a creature is to the quests as a giver and a taker, and the quests its drops start, to its tooltip.
 ---@return boolean isAdded It has one at least
 function StarterTooltip.addCreatureLines(tooltip, npcId)
+    if not npcId or not hasQuestsListed(npcId) then
+        return false
+    end
     local lines = StarterTooltip.composeCreatureLines(npcId)
     if #lines == 0 then
         return false
