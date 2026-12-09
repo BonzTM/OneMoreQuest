@@ -1451,3 +1451,26 @@ test("a creature's drops name a low-level quest only when low-level quests are s
     ns.settings.shouldShowLowLevel = true
     expectEqual(ns.StarterTooltip.composeCreature(5001)[1], 519, "unless low-level quests are shown")
 end)
+
+test("an item's tooltip asking for its count in the bags does not make later loot redraw", function()
+    local ns = createAddon()
+    ns.Spoilers.create()
+    -- (No list of quests to pick up is made here: one made watches the letter for its own sake)
+    ns.Spoilers.setPreset("explorer")
+    local hasBagsChanged
+    for _, module in ipairs(ns.getModules()) do
+        if module.name == "QuestState" then
+            hasBagsChanged = module.changes.BAG_UPDATE_DELAYED
+        end
+    end
+    local count = 0
+    local savedCount = GetItemCount
+    GetItemCount = function(itemId)
+        return itemId == 7002 and count or 0
+    end
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), nil, "Explorer: the letter, never had, names nothing")
+    count = 1
+    expectEqual(hasBagsChanged(), false, "looting it later changes nothing drawn: the hover left no watch on it")
+    expectEqual(ns.StarterTooltip.getItemQuestId(7002), 506, "and in the bags, it names its quest")
+    GetItemCount = savedCount
+end)

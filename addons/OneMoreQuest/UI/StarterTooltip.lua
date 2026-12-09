@@ -89,7 +89,7 @@ local function isItemStartTold(questId, itemId)
     if choice == "none" then
         return false
     end
-    return choice ~= "met" or ns.Spoilers.hasSeenDrop(itemId) or ns.QuestState.getItemCount(itemId) ~= 0
+    return choice ~= "met" or ns.Spoilers.hasSeenDrop(itemId) or ns.QuestState.peekItemCount(itemId) ~= 0
 end
 
 ---@return boolean isOffered A quest from a drop can be picked up now, and is not a low-level quest the settings leave
