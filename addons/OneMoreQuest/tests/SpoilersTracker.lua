@@ -418,3 +418,43 @@ test("the party's counts still show with everything held back", function()
     removeGroup()
     C_AddOns = savedAddOns
 end)
+
+test(
+    "a creature's tooltip lists the party's counts under each objective, and keeps the game's lines of quests it leaves out",
+    function()
+        local ns, state = createWith(nil)
+        addProfitData()
+        setQuest(state, 301, false, { killObjective(2, 12), itemObjective(1, 4) })
+        local savedAddOns = C_AddOns -- (removeGroup clears it; the tests after this one need it)
+        installGroup(state)
+        state.partyMembers.party1.questIds = { [301] = true }
+        C_TooltipInfo = {
+            GetQuestPartyProgress = function()
+                return { lines = { { leftText = "Mira Dawnfield" }, { leftText = " - 7/12 Roadside Bandit slain" } } }
+            end,
+        }
+        local readTooltip = catchTooltip()
+        ns.UnitTooltip.addLines(GameTooltip, 5001)
+        local text = readTooltip()
+        expectEqual(text:find("Mira Dawnfield = |cffffffff7/12|r", 1, true) ~= nil, true, "Mira's bandits, under ours")
+        expectEqual(text:find("Olen Rusk", 1, true), nil, "Olen, not on the quest, is not listed")
+        -- The game's lines are left out quest by quest: one only a member has keeps them, its party rows with it
+        local savedData, savedTypes = Enum.TooltipDataType, Enum.TooltipDataLineType
+        Enum.TooltipDataType, Enum.TooltipDataLineType = { Unit = 2, Item = 0 }, { QuestObjective = 8, QuestTitle = 17 }
+        rawset(GameTooltip, "processingInfo", {
+            tooltipData = { type = 2, guid = "Creature-0-4372-1-15-5001-00002B3C1D" },
+        })
+        local function addGameLine(lineData)
+            return ns.UnitTooltip.leaveOutGameLine(GameTooltip, lineData)
+        end
+        expectEqual(addGameLine({ type = 17, id = 999 }), false, "a quest only Mira has: its title stays")
+        expectEqual(addGameLine({ type = 8 }), false, "and its rows")
+        expectEqual(addGameLine({ type = 17, id = 301 }), true, "a quest ours cover: its title is left out")
+        expectEqual(addGameLine({ type = 8 }), true, "and its rows, the party's too")
+        rawset(GameTooltip, "processingInfo", nil)
+        Enum.TooltipDataType, Enum.TooltipDataLineType, C_TooltipInfo = savedData, savedTypes, nil
+        removeGroup()
+        C_AddOns = savedAddOns
+        removeProfitData()
+    end
+)

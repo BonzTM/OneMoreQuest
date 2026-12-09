@@ -102,7 +102,7 @@ end
 local function composeQuestLines(quest, questId, npcId, isSpoiling)
     local lines, typeIndexes = {}, {}
     local isTold = not isSpoiling or isCreatureTold(questId, npcId)
-    for _, objective in ipairs(isTold and quest and not quest.isComplete and quest.objectives or {}) do
+    for index, objective in ipairs(isTold and quest and not quest.isComplete and quest.objectives or {}) do
         typeIndexes[objective.type] = (typeIndexes[objective.type] or 0) + 1
         local line
         if objective.type == "item" then
@@ -117,6 +117,7 @@ local function composeQuestLines(quest, questId, npcId, isSpoiling)
                 or ""
             line.label = objective.shownLabel or objective.label
             line.text = count .. line.label
+            line.objectiveIndex = index
             line.fulfilled, line.required = objective.fulfilled or 0, objective.required or 0
             line.isDone = objective.isFinished == true
             lines[#lines + 1] = line
@@ -155,6 +156,51 @@ function UnitTooltip.compose(npcId)
     return quests
 end
 
+---@return table[] members The party members on a quest, with their counts (Party.getProgress); none when solo
+local function getQuestMembers(questId)
+    if not (IsInGroup and IsInGroup()) then
+        return {}
+    end
+    local quest = ns.QuestState.getQuest(questId)
+    local members = {}
+    for _, member in ipairs(ns.Party.getProgress(questId, quest and quest.objectives or {})) do
+        if member.isOnQuest then
+            members[#members + 1] = member
+        end
+    end
+    return members
+end
+
+---Under an objective, each party member's count for it, as the game's own tooltip lists them (ours stand in for its
+---lines): their name in their class's colour, then the count. A count nobody told is left out.
+local function addPartyCounts(tooltip, line, members)
+    for _, member in ipairs(members) do
+        local count = member.counts and member.counts[line.objectiveIndex]
+        if count then
+            local red, green, blue = ns.Party.getClassColor(member.classFile)
+            tooltip:AddDoubleLine("    " .. member.name, ns.Party.formatCount(count), red, green, blue, 1, 1, 1)
+        end
+    end
+end
+
+local function addObjectiveLine(tooltip, line)
+    local color = line.isDone and DONE_COLOR or LINE_COLOR
+    if line.chance then
+        tooltip:AddDoubleLine(
+            "  " .. line.text,
+            ns.Drops.formatChance(line.chance),
+            color[1],
+            color[2],
+            color[3],
+            CHANCE_COLOR[1],
+            CHANCE_COLOR[2],
+            CHANCE_COLOR[3]
+        )
+    else
+        tooltip:AddLine("  " .. line.text, color[1], color[2], color[3])
+    end
+end
+
 ---Adds the lines for a creature to a tooltip.
 function UnitTooltip.addLines(tooltip, npcId)
     local quests = UnitTooltip.compose(npcId)
@@ -164,22 +210,10 @@ function UnitTooltip.addLines(tooltip, npcId)
     tooltip:AddLine(" ")
     for _, quest in ipairs(quests) do
         ns.QuestTooltip.addTitle(tooltip, quest.title, quest.questId, TITLE_COLOR)
+        local members = getQuestMembers(quest.questId)
         for _, line in ipairs(quest.lines) do
-            local color = line.isDone and DONE_COLOR or LINE_COLOR
-            if line.chance then
-                tooltip:AddDoubleLine(
-                    "  " .. line.text,
-                    ns.Drops.formatChance(line.chance),
-                    color[1],
-                    color[2],
-                    color[3],
-                    CHANCE_COLOR[1],
-                    CHANCE_COLOR[2],
-                    CHANCE_COLOR[3]
-                )
-            else
-                tooltip:AddLine("  " .. line.text, color[1], color[2], color[3])
-            end
+            addObjectiveLine(tooltip, line)
+            addPartyCounts(tooltip, line, members)
         end
     end
     tooltip:Show() -- to fit the new lines
@@ -292,15 +326,40 @@ local function getTooltipNpcId(tooltip, data)
     return UnitTooltip.getNpcId(guid)
 end
 
--- The game's own quest lines on a creature's tooltip: left out where ours stand in for them. Decided once a
--- tooltip, at its first quest line, by whether ours have anything to say of the creature (a quest the spoiler
--- choices hold back, or one the database does not tie to it, keeps the game's lines).
+-- The game's own quest lines on a creature's tooltip: left out where ours stand in for them, quest by quest. The game
+-- gives a quest's title row, then the player's objectives, then each party member's row and theirs: every line
+-- follows its title's fate. A quest ours say nothing of (one only a party member has, one the spoiler choices hold
+-- back, one the database does not tie to the creature) keeps the game's lines.
 local gameLinesOf = {} -- [tooltip] = the creature its game's quest lines were decided for, until the game clears it
-local areGameLinesLeftOut = {} -- [tooltip] = that creature's game's quest lines are left out
+local ourQuestsOf = {} -- [tooltip] = { [questId] = true }: the quests our lines cover on it
+local isQuestLeftOut = {} -- [tooltip] = the lines of the quest whose title came last are left out
+
+---@return table questIds { [questId] = true } for the quests our lines say something of on a creature
+local function composeQuestSet(npcId)
+    local questIds = {}
+    for _, quest in ipairs(UnitTooltip.compose(npcId)) do
+        questIds[quest.questId] = true
+    end
+    return questIds
+end
+
+---@return number? questId The quest a title row names, when the game gives it openly
+local function readTitleQuestId(lineData)
+    local lineTypes = Enum.TooltipDataLineType
+    if
+        type(lineData) ~= "table" or (issecretvalue and (issecretvalue(lineData.type) or issecretvalue(lineData.id)))
+    then
+        return nil
+    end
+    if lineTypes and lineData.type == lineTypes.QuestTitle and type(lineData.id) == "number" then
+        return lineData.id
+    end
+    return nil
+end
 
 ---The game is about to add one of its quest lines (the quest's name, an objective's count, a party member's).
 ---@return boolean isLeftOut The line is not added: ours say it
-local function leaveOutGameLine(tooltip)
+local function leaveOutGameLine(tooltip, lineData)
     if not isTooltipForUs(tooltip) then
         return false
     end
@@ -315,9 +374,15 @@ local function leaveOutGameLine(tooltip)
     end
     if gameLinesOf[tooltip] ~= npcId then
         gameLinesOf[tooltip] = npcId
-        areGameLinesLeftOut[tooltip] = #UnitTooltip.compose(npcId) > 0
+        ourQuestsOf[tooltip] = composeQuestSet(npcId)
+        -- Before a title the game names openly: all or nothing, by whether ours cover any quest
+        isQuestLeftOut[tooltip] = next(ourQuestsOf[tooltip]) ~= nil
     end
-    return areGameLinesLeftOut[tooltip] == true
+    local questId = readTitleQuestId(lineData)
+    if questId then
+        isQuestLeftOut[tooltip] = ourQuestsOf[tooltip][questId] == true
+    end
+    return isQuestLeftOut[tooltip] == true
 end
 UnitTooltip.leaveOutGameLine = leaveOutGameLine
 
@@ -358,7 +423,7 @@ function UnitTooltip.create()
     if GameTooltip and GameTooltip.HookScript then
         GameTooltip:HookScript("OnTooltipCleared", function(tooltip)
             addedTo[tooltip], itemAddedTo[tooltip] = nil, nil
-            gameLinesOf[tooltip], areGameLinesLeftOut[tooltip] = nil, nil
+            gameLinesOf[tooltip], ourQuestsOf[tooltip], isQuestLeftOut[tooltip] = nil, nil, nil
         end)
     end
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then

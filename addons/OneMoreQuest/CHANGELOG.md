@@ -2,6 +2,12 @@
 
 What changed in each version of OneMoreQuest. A release takes its notes from its own section here.
 
+## 0.21.1
+
+**Fixed**
+
+- A creature's tooltip lists your party's counts again: under each objective it helps with, each member on the quest, in their class's colour, with their count. Where OneMoreQuest's lines stood in for the game's, the party's lines went with them. A quest only a party member has keeps the game's own lines.
+
 ## 0.21.0
 
 **New**

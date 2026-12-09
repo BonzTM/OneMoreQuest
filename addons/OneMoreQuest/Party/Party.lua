@@ -300,6 +300,7 @@ local function getClassColor(classFile)
     end
     return classColor.r or 1, classColor.g or 1, classColor.b or 1
 end
+Party.getClassColor = getClassColor
 
 ---A member under the mouse: their name in their class's colour, then on the quest how far they are and every
 ---count; off it, why.
