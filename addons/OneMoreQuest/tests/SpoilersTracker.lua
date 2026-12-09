@@ -428,9 +428,10 @@ test(
         local savedAddOns = C_AddOns -- (removeGroup clears it; the tests after this one need it)
         installGroup(state)
         state.partyMembers.party1.questIds = { [301] = true }
+        local gameLines = { { leftText = "Mira Dawnfield" }, { leftText = " - 7/12 Roadside Bandit slain" } }
         C_TooltipInfo = {
             GetQuestPartyProgress = function()
-                return { lines = { { leftText = "Mira Dawnfield" }, { leftText = " - 7/12 Roadside Bandit slain" } } }
+                return { lines = gameLines }
             end,
         }
         local readTooltip = catchTooltip()
@@ -438,6 +439,15 @@ test(
         local text = readTooltip()
         expectEqual(text:find("Mira Dawnfield = |cffffffff7/12|r", 1, true) ~= nil, true, "Mira's bandits, under ours")
         expectEqual(text:find("Olen Rusk", 1, true), nil, "Olen, not on the quest, is not listed")
+        gameLines[2] = nil -- (the game tells no count of hers, as inside a dungeon)
+        readTooltip = catchTooltip()
+        ns.UnitTooltip.addLines(GameTooltip, 5001)
+        text = readTooltip()
+        expectEqual(
+            text:find("Mira Dawnfield = |cffa0a0a0?|r", 1, true) ~= nil,
+            true,
+            "a count nobody told reads ?: the game's rows are left out, so she is not dropped with them"
+        )
         -- The game's lines are left out quest by quest: one only a member has keeps them, its party rows with it
         local savedData, savedTypes = Enum.TooltipDataType, Enum.TooltipDataLineType
         Enum.TooltipDataType, Enum.TooltipDataLineType = { Unit = 2, Item = 0 }, { QuestObjective = 8, QuestTitle = 17 }
@@ -451,6 +461,8 @@ test(
         expectEqual(addGameLine({ type = 8 }), false, "and its rows")
         expectEqual(addGameLine({ type = 17, id = 301 }), true, "a quest ours cover: its title is left out")
         expectEqual(addGameLine({ type = 8 }), true, "and its rows, the party's too")
+        expectEqual(addGameLine({ type = 17, id = 999 }), false, "the member's quest again: kept")
+        expectEqual(addGameLine({ type = 17 }), true, "a title without its quest: all or nothing, not the one before")
         rawset(GameTooltip, "processingInfo", nil)
         Enum.TooltipDataType, Enum.TooltipDataLineType, C_TooltipInfo = savedData, savedTypes, nil
         removeGroup()

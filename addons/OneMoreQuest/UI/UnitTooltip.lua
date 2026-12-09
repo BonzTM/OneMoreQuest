@@ -172,14 +172,13 @@ local function getQuestMembers(questId)
 end
 
 ---Under an objective, each party member's count for it, as the game's own tooltip lists them (ours stand in for its
----lines): their name in their class's colour, then the count. A count nobody told is left out.
+---lines): their name in their class's colour, then the count. A count nobody told reads "?", as in the tracker:
+---the game's own rows for the quest are left out, so a member without a line would be missing from the tooltip.
 local function addPartyCounts(tooltip, line, members)
     for _, member in ipairs(members) do
-        local count = member.counts and member.counts[line.objectiveIndex]
-        if count then
-            local red, green, blue = ns.Party.getClassColor(member.classFile)
-            tooltip:AddDoubleLine("    " .. member.name, ns.Party.formatCount(count), red, green, blue, 1, 1, 1)
-        end
+        local count = member.counts and member.counts[line.objectiveIndex] or false
+        local red, green, blue = ns.Party.getClassColor(member.classFile)
+        tooltip:AddDoubleLine("    " .. member.name, ns.Party.formatCount(count), red, green, blue, 1, 1, 1)
     end
 end
 
@@ -343,18 +342,21 @@ local function composeQuestSet(npcId)
     return questIds
 end
 
----@return number? questId The quest a title row names, when the game gives it openly
-local function readTitleQuestId(lineData)
+---@return boolean isTitle The line is a quest's title row: the rows after it are that quest's
+---@return number? questId The quest it names, when the game gives it openly
+local function readTitle(lineData)
     local lineTypes = Enum.TooltipDataLineType
-    if
-        type(lineData) ~= "table" or (issecretvalue and (issecretvalue(lineData.type) or issecretvalue(lineData.id)))
-    then
-        return nil
+    if type(lineData) ~= "table" or not lineTypes or (issecretvalue and issecretvalue(lineData.type)) then
+        return false, nil
     end
-    if lineTypes and lineData.type == lineTypes.QuestTitle and type(lineData.id) == "number" then
-        return lineData.id
+    if lineData.type ~= lineTypes.QuestTitle then
+        return false, nil
     end
-    return nil
+    local questId = lineData.id
+    if (issecretvalue and issecretvalue(questId)) or type(questId) ~= "number" then
+        return true, nil
+    end
+    return true, questId
 end
 
 ---The game is about to add one of its quest lines (the quest's name, an objective's count, a party member's).
@@ -372,15 +374,18 @@ local function leaveOutGameLine(tooltip, lineData)
     if not npcId then
         return false
     end
-    if gameLinesOf[tooltip] ~= npcId then
+    local isNewTooltip = gameLinesOf[tooltip] ~= npcId
+    if isNewTooltip then
         gameLinesOf[tooltip] = npcId
         ourQuestsOf[tooltip] = composeQuestSet(npcId)
-        -- Before a title the game names openly: all or nothing, by whether ours cover any quest
-        isQuestLeftOut[tooltip] = next(ourQuestsOf[tooltip]) ~= nil
     end
-    local questId = readTitleQuestId(lineData)
+    local isTitle, questId = readTitle(lineData)
     if questId then
         isQuestLeftOut[tooltip] = ourQuestsOf[tooltip][questId] == true
+    elseif isNewTooltip or isTitle then
+        -- A quest the game does not name openly (before any title, or a title without its quest): all or nothing,
+        -- by whether ours cover any quest. Never the quest before's answer, which is of another quest
+        isQuestLeftOut[tooltip] = next(ourQuestsOf[tooltip]) ~= nil
     end
     return isQuestLeftOut[tooltip] == true
 end
