@@ -128,11 +128,22 @@ test("/omq spoilers picks a preset by name", function()
     expectEqual(ns.Spoilers.getPreset(), "hints", "an unknown word changes nothing")
 end)
 
+---Runs a body with the game's exploration answers replaced, and puts the game's own back whatever the body does: a
+---failed expectation must not leave this test's fog to the tests after it.
+local function withExploration(exploration, body)
+    local saved = C_MapExplorationInfo
+    C_MapExplorationInfo = exploration
+    local isFine, problem = pcall(body)
+    C_MapExplorationInfo = saved
+    if not isFine then
+        error(problem, 0)
+    end
+end
+
 test("the map's fog spot by spot, as the game answers: a zone never visited is all fog, a capital never", function()
     local ns = createAddon()
-    local saved = C_MapExplorationInfo
     local asked = 0
-    C_MapExplorationInfo = {
+    local exploration = {
         -- A zone never set foot in: no explored textures at all (read once as "no fog here")
         GetExploredMapTextures = function()
             return nil
@@ -143,15 +154,16 @@ test("the map's fog spot by spot, as the game answers: a zone never visited is a
             return (x < 0.5 and y < 0.5) and { 1 } or nil -- (the north-west quarter explored)
         end,
     }
-    ns.Spoilers.setPreset("hints")
-    ns.Spoilers.reset()
-    expectEqual(ns.Spoilers.isExplored(85, 20, 20), true, "explored where the game says so")
-    expectEqual(ns.Spoilers.isExplored(85, 70, 70), false, "fog elsewhere, though the zone has no textures")
-    expectEqual(ns.Spoilers.isExplored(1637, 70, 70), true, "a capital's map has no fog")
-    local count = asked
-    expectEqual(ns.Spoilers.isExplored(85, 70, 70), false, "asked again")
-    expectEqual(asked, count, "answered from what was asked before")
-    C_MapExplorationInfo = saved
+    withExploration(exploration, function()
+        ns.Spoilers.setPreset("hints")
+        ns.Spoilers.reset()
+        expectEqual(ns.Spoilers.isExplored(85, 20, 20), true, "explored where the game says so")
+        expectEqual(ns.Spoilers.isExplored(85, 70, 70), false, "fog elsewhere, though the zone has no textures")
+        expectEqual(ns.Spoilers.isExplored(1637, 70, 70), true, "a capital's map has no fog")
+        local count = asked
+        expectEqual(ns.Spoilers.isExplored(85, 70, 70), false, "asked again")
+        expectEqual(asked, count, "answered from what was asked before")
+    end)
 end)
 
 test("every quest to pick up is named, counted and listed with All and with Hints, not with the others", function()
